@@ -62,6 +62,12 @@ class MockGitHub:
         if method == "POST" and endpoint == "repos/owner/repo/check-runs":
             return json.dumps({"id": 99, "html_url": "https://example.test/check"})
 
+        if method == "GET" and endpoint.startswith("repos/owner/repo/pulls/42/files"):
+            return json.dumps([[{"filename": "src/lib.rs", "patch": "@@ -1 +1 @@\n+new"}]])
+
+        if method == "POST" and endpoint == "repos/owner/repo/pulls/42/comments":
+            return json.dumps({"id": 101, "body": payload["body"]})
+
         raise AssertionError(f"unexpected gh api call: {method} {endpoint}")
 
     def last(self):
@@ -233,6 +239,28 @@ class CommentTests(unittest.TestCase):
         with self.assertRaises(github_api.GitHubApiError):
             github_api.create_comment("owner/repo", 42, "body", runner=failing)
         self.assertEqual(len(calls), 1)
+
+
+class ReviewCommentTests(unittest.TestCase):
+    def test_lists_diff_files_and_posts_an_inline_comment(self):
+        mock_github = MockGitHub()
+        files = github_api.list_pull_request_files("owner/repo", 42, runner=mock_github)
+        self.assertEqual(files[0]["filename"], "src/lib.rs")
+        self.assertEqual(
+            mock_github.last()[0],
+            ["--paginate", "--slurp", "repos/owner/repo/pulls/42/files?per_page=100"],
+        )
+
+        payload = {"body": "finding", "commit_id": "abc", "path": "src/lib.rs", "line": 1, "side": "RIGHT"}
+        created = github_api.create_pull_request_review_comment(
+            "owner/repo", 42, payload, runner=mock_github
+        )
+        self.assertEqual(created["id"], 101)
+        self.assertEqual(
+            mock_github.last()[0],
+            ["--method", "POST", "--input", "-", "repos/owner/repo/pulls/42/comments"],
+        )
+        self.assertEqual(mock_github.last()[1], payload)
 
 
 def completed(returncode, stderr="", stdout=""):
