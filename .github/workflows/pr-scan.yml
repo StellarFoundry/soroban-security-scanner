@@ -105,6 +105,15 @@ jobs:
           sarif_file: results.sarif
           category: soroban-scan-pr
 
+      - name: Upload PR scan report
+        id: report-artifact
+        if: steps.changed.outputs.count != '0' && vars.SOROBAN_SCAN_PR_COMMENT == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soroban-scan-pr-report
+          path: results.json
+          retention-days: 30
+
       # Opt-in PR comment. Enable by setting the repository variable
       # SOROBAN_SCAN_PR_COMMENT to "true". Never runs for forks.
       #
@@ -116,6 +125,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT_URL: ${{ steps.report-artifact.outputs.artifact-url }}
         run: |
           total=$(jq '.findings | length' results.json)
           {
@@ -125,8 +135,22 @@ jobs:
             echo ""
             echo "Findings: ${total}"
             echo ""
+            echo "| Severity | Count |"
+            echo "| --- | ---: |"
+            jq -r '["critical", "high", "medium", "low", "info"][] as $severity | "| \($severity) | \([.findings[] | select(.severity == $severity)] | length) |"' results.json
+            echo ""
+            echo "#### Top rules"
+            echo ""
+            echo "| Rule | Findings |"
+            echo "| --- | ---: |"
+            jq -r '[.findings | group_by(.rule_id)[] | {rule_id: .[0].rule_id, count: length}] | sort_by([-.count, .rule_id]) | .[:5][]? | "| `\(.rule_id)` | \(.count) |"' results.json
+            echo ""
             jq -r '.findings[] | "- `\(.rule_id)` **\(.severity)** `\(.location.file):\(.location.line)` — \(.title)"' results.json | head -50
             echo ""
+            if [ -n "${REPORT_URL}" ]; then
+              echo "[Download the full scan report](${REPORT_URL})"
+              echo ""
+            fi
             echo "_Updated automatically on every push. See [GitHub Integration](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/github-integration.md#opt-in-pr-comments)._"
           } > comment.md
           python3 .github/scripts/pr_comment.py \

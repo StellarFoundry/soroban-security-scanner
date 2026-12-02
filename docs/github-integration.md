@@ -338,7 +338,11 @@ request**. Each run looks for a hidden marker
 (`<!-- soroban-scan:sticky-comment -->`) in existing comments, edits the first
 match, and creates a comment only when none exists. Duplicate marked comments
 left by older runs are deleted, so a PR never accumulates scanner comments as it
-is pushed to. It never runs for fork pull requests.
+is pushed to. If a marked comment is edited or deleted between the list and
+update requests, the next run safely recreates it. The bounded summary includes
+finding counts by severity, the five most frequent rules, and a link to the
+uploaded JSON report (retained for 30 days). It never runs for fork pull
+requests.
 
 The logic lives in
 [`.github/scripts/pr_comment.py`](../.github/scripts/pr_comment.py) and uses

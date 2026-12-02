@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from github_api import (
+    GitHubApiError,
     create_comment,
     delete_comment,
     list_comments,
@@ -28,6 +29,12 @@ from github_api import (
 )
 
 MARKER = "<!-- soroban-scan:sticky-comment -->"
+
+
+def is_not_found(error: GitHubApiError) -> bool:
+    """True when a comment disappeared between listing and mutation."""
+
+    return "HTTP 404" in str(error)
 
 
 def normalize_body(body: str, marker: str = MARKER) -> str:
@@ -75,28 +82,59 @@ def upsert_sticky_comment(
 
     primary, *duplicates = marked
     primary_id = primary.get("id")
-    if primary_id is None:
-        raise RuntimeError("the marked pull request comment has no id")
+    if isinstance(primary_id, bool) or not isinstance(primary_id, int):
+        # A partial or malformed API entry is not safe to update. Treat it as
+        # absent; the next run will discover the newly-created valid comment.
+        primary = None
 
     if dry_run:
         return {
-            "action": "update",
+            "action": "update" if primary is not None else "create",
             "comment_id": primary_id,
             "duplicates_deleted": len(duplicates),
         }
 
-    if primary.get("body") != body:
-        update_comment(repo, primary_id, body, runner=runner)
+    if primary is None:
+        created = create_comment(repo, number, body, runner=runner)
+        return {
+            "action": "created",
+            "comment_id": created.get("id"),
+            "duplicates_deleted": 0,
+        }
 
+    action = "updated"
+    if primary.get("body") != body:
+        try:
+            update_comment(repo, primary_id, body, runner=runner)
+        except GitHubApiError as error:
+            if not is_not_found(error):
+                raise
+            # A reviewer or GitHub may have deleted the comment after the
+            # listing request. Recreate it so the next run still has one
+            # stable marker to update.
+            created = create_comment(repo, number, body, runner=runner)
+            primary_id = created.get("id")
+            action = "recreated"
+
+    deleted = 0
     for duplicate in duplicates:
         duplicate_id = duplicate.get("id")
-        if duplicate_id is not None:
+        if isinstance(duplicate_id, bool) or not isinstance(duplicate_id, int):
+            continue
+        try:
             delete_comment(repo, duplicate_id, runner=runner)
+            deleted += 1
+        except GitHubApiError as error:
+            # A concurrent deletion is already the desired state. Preserve a
+            # real API failure so permission and authentication problems stay
+            # visible to the workflow.
+            if not is_not_found(error):
+                raise
 
     return {
-        "action": "updated",
+        "action": action,
         "comment_id": primary_id,
-        "duplicates_deleted": len(duplicates),
+        "duplicates_deleted": deleted,
     }
 
 
