@@ -345,6 +345,21 @@ The logic lives in
 `gh api` with pagination. The script never prints or persists the workflow
 token.
 
+### Opt-in inline review comments
+
+Set `SOROBAN_SCAN_INLINE_PR_COMMENTS` to `true` to add inline review comments
+for findings on newly added pull-request diff lines:
+
+```bash
+gh variable set SOROBAN_SCAN_INLINE_PR_COMMENTS --body true
+```
+
+This also enables the sticky summary, which remains the fallback for findings
+on unchanged or unmapped lines. Comments are grouped when several findings map
+to the same file and line, and are bounded to 50 groups per run. The feature is
+skipped for fork pull requests and uses the existing short-lived workflow token;
+it never writes or prints credentials.
+
 ## Check runs with inline annotations
 
 The Checks API can attach structured annotations (with `failure`, `warning`, and
