@@ -12,6 +12,7 @@ SCRIPTS = Path(__file__).resolve().parents[2] / ".github" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import pr_comment  # noqa: E402
+from github_api import GitHubApiError  # noqa: E402
 
 
 class FakeGh:
@@ -84,6 +85,19 @@ class StickyCommentTests(unittest.TestCase):
             [call[0][0] for call in fake.calls], ["--paginate", "--method"]
         )
 
+    def test_rerun_updates_the_comment_created_by_the_first_run(self):
+        fake = FakeGh()
+        pr_comment.upsert_sticky_comment(
+            "owner/repo", 36, "### Scan\n\n1 finding", runner=fake
+        )
+        summary = pr_comment.upsert_sticky_comment(
+            "owner/repo", 36, "### Scan\n\n2 findings", runner=fake
+        )
+
+        self.assertEqual(summary["action"], "updated")
+        self.assertEqual(len(fake.comments), 1)
+        self.assertIn("2 findings", fake.comments[0]["body"])
+
     def test_updates_the_existing_marked_comment(self):
         fake = FakeGh(
             comments=[
@@ -100,6 +114,23 @@ class StickyCommentTests(unittest.TestCase):
         self.assertEqual(summary["comment_id"], 7)
         self.assertEqual(len(fake.comments), 1)
         self.assertIn("new summary", fake.comments[0]["body"])
+
+    def test_recreates_a_comment_deleted_after_listing(self):
+        class DeletedBeforeUpdate(FakeGh):
+            def __call__(self, arguments, payload=None):
+                if "--method" in arguments and "PATCH" in arguments:
+                    raise GitHubApiError("gh api failed with exit code 1: HTTP 404")
+                return super().__call__(arguments, payload)
+
+        fake = DeletedBeforeUpdate(
+            comments=[{"id": 7, "body": f"{pr_comment.MARKER}\nold"}]
+        )
+        summary = pr_comment.upsert_sticky_comment(
+            "owner/repo", 36, "### Scan\n\nnew summary", runner=fake
+        )
+        self.assertEqual(summary["action"], "recreated")
+        self.assertEqual(len(fake.comments), 2)
+        self.assertIn("new summary", fake.comments[-1]["body"])
 
     def test_deletes_duplicate_marked_comments(self):
         fake = FakeGh(
