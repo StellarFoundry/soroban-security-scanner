@@ -112,7 +112,7 @@ jobs:
       # "sticky" comment identified by a hidden marker. Re-runs on later pushes
       # therefore edit the existing comment instead of adding another one.
       - name: Comment summary on PR
-        if: steps.changed.outputs.count != '0' && vars.SOROBAN_SCAN_PR_COMMENT == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.changed.outputs.count != '0' && (vars.SOROBAN_SCAN_PR_COMMENT == 'true' || vars.SOROBAN_SCAN_INLINE_PR_COMMENTS == 'true') && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -133,6 +133,20 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --pr "${{ github.event.pull_request.number }}" \
             --body-file comment.md
+
+      # Opt-in inline review comments. Only findings on added diff lines are
+      # posted; the summary above remains the fallback for every other finding.
+      - name: Comment findings inline on PR
+        if: steps.changed.outputs.count != '0' && vars.SOROBAN_SCAN_INLINE_PR_COMMENTS == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 .github/scripts/pr_review_comments.py \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --head-sha "${{ github.event.pull_request.head.sha }}" \
+            --report results.json
 
       # Opt-in structured check run with inline annotations. Enable by setting
       # the repository variable SOROBAN_SCAN_CHECK_RUN to "true". Fork PRs get a

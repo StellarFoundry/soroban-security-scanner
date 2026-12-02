@@ -335,6 +335,44 @@ def delete_comment(
     runner(["--method", "DELETE", endpoint])
 
 
+def list_pull_request_files(
+    repo: str,
+    number: int,
+    *,
+    runner: Callable[..., str] = run_gh,
+) -> list[dict[str, Any]]:
+    """Returns the changed files and patches for a pull request."""
+
+    endpoint = f"repos/{validate_repo(repo)}/pulls/{number}/files?per_page=100"
+    pages = parse_json(runner(["--paginate", "--slurp", endpoint]))
+    if pages is None:
+        return []
+    if pages and isinstance(pages[0], dict):
+        return list(pages)
+    files: list[dict[str, Any]] = []
+    for page in pages:
+        files.extend(page)
+    return files
+
+
+def create_pull_request_review_comment(
+    repo: str,
+    number: int,
+    payload: dict[str, Any],
+    *,
+    runner: Callable[..., str] = run_gh,
+) -> dict[str, Any]:
+    """Creates one inline review comment on a pull-request diff line."""
+
+    endpoint = f"repos/{validate_repo(repo)}/pulls/{number}/comments"
+    response = parse_json(
+        runner(["--method", "POST", "--input", "-", endpoint], payload)
+    )
+    if not isinstance(response, dict):
+        raise GitHubApiError("unexpected response when creating a review comment")
+    return response
+
+
 def create_check_run(
     repo: str,
     payload: dict[str, Any],
