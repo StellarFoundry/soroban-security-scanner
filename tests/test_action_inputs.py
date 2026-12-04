@@ -7,6 +7,8 @@ metadata rather than executing the scanner build.
 import pathlib
 import unittest
 
+import utils.transport
+import utils.session
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
