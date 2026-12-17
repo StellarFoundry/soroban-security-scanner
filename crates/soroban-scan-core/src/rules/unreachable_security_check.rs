@@ -3,7 +3,7 @@
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
-use crate::analysis::cfg::{ControlFlowGraph, NodeKind, Reachability};
+use crate::analysis::cfg::{ControlFlowGraph, Reachability};
 use crate::category::Category;
 use crate::confidence::Confidence;
 use crate::context::AnalysisContext;
@@ -18,11 +18,12 @@ pub const METADATA: RuleMetadata = RuleMetadata {
     id: "SS-042",
     title: "Security check unreachable on every path",
     description: "A caller-authorization or validation check appears after a \
-statement that always leaves the function, such as an unconditional `return`. \
-No execution path reaches the check, so it provides a false sense of protection \
-while the actual behaviour is unguarded. The detector reports only when the \
-function's control-flow graph is complete: a truncated graph or one containing \
-constructs the builder does not model suppresses the finding.",
+statement that always leaves the function, such as an unconditional `return` or \
+a diverging `panic!`. No execution path reaches the check, so it provides a \
+false sense of protection while the actual behaviour is unguarded. The detector \
+reports only when the function's control-flow graph is complete: a truncated \
+graph or one containing constructs the builder does not model suppresses the \
+finding.",
     category: Category::Authorization,
     default_severity: Severity::Low,
     default_confidence: Confidence::Medium,
@@ -43,9 +44,10 @@ pub struct UnreachableSecurityCheck;
 ///
 /// The list is deliberately explicit. `validate_`, `verify_`, `check_`, and
 /// `ensure_` prefixes cover the documented validation-helper naming convention;
-/// other helpers are not guessed. Macro checks (`assert!`, `panic!`) are not
-/// included because the CFG models macros as `Unknown` nodes, which suppress
-/// this rule by design.
+/// other helpers are not guessed. Macro calls are not included as checks; the
+/// CFG models diverging panic macros as `Panic` paths and leaves conditional
+/// macros such as `assert!` as `Unknown` nodes, which suppress this rule by
+/// design.
 const CHECK_NAMES: &[&str] = &["require_auth", "require_auth_for_args"];
 const CHECK_PREFIXES: &[&str] = &["validate_", "verify_", "check_", "ensure_"];
 
@@ -115,7 +117,7 @@ impl Rule for UnreachableSecurityCheck {
                     continue;
                 }
                 let graph = ctx.cfg_for_function(source, &func);
-                if !graph_is_complete(&graph) {
+                if !graph.is_complete() {
                     // An incomplete graph cannot prove unreachability. Record
                     // nothing instead of guessing.
                     continue;
@@ -123,7 +125,7 @@ impl Rule for UnreachableSecurityCheck {
                 let mut visitor = CheckVisitor::default();
                 visitor.visit_block(func.block);
                 for check in visitor.checks {
-                    if graph.reachability_at(check.line) != Reachability::Unreachable {
+                    if graph.path_context_at(check.line).reachability != Reachability::Unreachable {
                         continue;
                     }
                     let location = location_for(ctx, source, check.line, check.column);
@@ -138,27 +140,13 @@ impl Rule for UnreachableSecurityCheck {
     }
 }
 
-/// A graph proves unreachability only when the builder saw the whole body and
-/// nothing in it is an unmodelled construct.
-fn graph_is_complete(graph: &ControlFlowGraph) -> bool {
-    !graph.truncated
-        && !graph
-            .nodes
-            .iter()
-            .any(|node| node.kind == NodeKind::Unknown)
-}
-
 fn evidence(check: &CheckSite, func: &ContractFn<'_>, graph: &ControlFlowGraph) -> String {
-    let nearest_return = graph
-        .nodes
-        .iter()
-        .filter(|node| node.kind == NodeKind::Return && node.span.line <= check.line)
-        .map(|node| node.span.line)
-        .max();
-    let because = match nearest_return {
-        Some(line) => {
-            format!("every path leaves the function first (nearest `return` at line {line})")
-        }
+    let because = match graph.preceding_early_exit(check.line) {
+        Some(exit) => format!(
+            "every path leaves the function first (nearest {} at line {})",
+            exit.kind.label(),
+            exit.span.line
+        ),
         None => "no path from the function entry reaches it".to_string(),
     };
     format!(
@@ -258,6 +246,46 @@ mod tests {
         assert!(
             findings.is_empty(),
             "an unknown construct must suppress the finding: {findings:#?}"
+        );
+    }
+
+    #[test]
+    fn flags_check_after_panic() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, admin: Address) {
+                    panic!("disabled");
+                    admin.require_auth();
+                }
+            }
+            "#,
+            Box::new(UnreachableSecurityCheck),
+        );
+        assert_eq!(findings.len(), 1, "got: {findings:#?}");
+        assert!(findings[0].evidence.contains("nearest `panic!`"));
+    }
+
+    #[test]
+    fn does_not_flag_check_after_question_mark() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, admin: Address) -> Result<(), Error> {
+                    let value = load(&env)?;
+                    let _ = value;
+                    admin.require_auth();
+                    Ok(())
+                }
+            }
+            "#,
+            Box::new(UnreachableSecurityCheck),
+        );
+        assert!(
+            findings.is_empty(),
+            "`?` has a success fall-through path: {findings:#?}"
         );
     }
 

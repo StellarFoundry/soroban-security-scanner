@@ -9299,7 +9299,7 @@
     {
       "rule_id": "SS-042",
       "title": "Security check unreachable on every path",
-      "description": "A caller-authorization or validation check appears after a statement that always leaves the function, such as an unconditional `return`. No execution path reaches the check, so it provides a false sense of protection while the actual behaviour is unguarded. The detector reports only when the function's control-flow graph is complete: a truncated graph or one containing constructs the builder does not model suppresses the finding.",
+      "description": "A caller-authorization or validation check appears after a statement that always leaves the function, such as an unconditional `return` or a diverging `panic!`. No execution path reaches the check, so it provides a false sense of protection while the actual behaviour is unguarded. The detector reports only when the function's control-flow graph is complete: a truncated graph or one containing constructs the builder does not model suppresses the finding.",
       "severity": "low",
       "confidence": "medium",
       "category": "authorization",
@@ -9324,7 +9324,7 @@
     {
       "rule_id": "SS-042",
       "title": "Security check unreachable on every path",
-      "description": "A caller-authorization or validation check appears after a statement that always leaves the function, such as an unconditional `return`. No execution path reaches the check, so it provides a false sense of protection while the actual behaviour is unguarded. The detector reports only when the function's control-flow graph is complete: a truncated graph or one containing constructs the builder does not model suppresses the finding.",
+      "description": "A caller-authorization or validation check appears after a statement that always leaves the function, such as an unconditional `return` or a diverging `panic!`. No execution path reaches the check, so it provides a false sense of protection while the actual behaviour is unguarded. The detector reports only when the function's control-flow graph is complete: a truncated graph or one containing constructs the builder does not model suppresses the finding.",
       "severity": "low",
       "confidence": "medium",
       "category": "authorization",
@@ -9349,7 +9349,7 @@
     {
       "rule_id": "SS-042",
       "title": "Security check unreachable on every path",
-      "description": "A caller-authorization or validation check appears after a statement that always leaves the function, such as an unconditional `return`. No execution path reaches the check, so it provides a false sense of protection while the actual behaviour is unguarded. The detector reports only when the function's control-flow graph is complete: a truncated graph or one containing constructs the builder does not model suppresses the finding.",
+      "description": "A caller-authorization or validation check appears after a statement that always leaves the function, such as an unconditional `return` or a diverging `panic!`. No execution path reaches the check, so it provides a false sense of protection while the actual behaviour is unguarded. The detector reports only when the function's control-flow graph is complete: a truncated graph or one containing constructs the builder does not model suppresses the finding.",
       "severity": "low",
       "confidence": "medium",
       "category": "authorization",
@@ -13196,13 +13196,6 @@
       "line": null
     },
     {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
-      "line": null
-    },
-    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: symbol_short",
@@ -13259,24 +13252,10 @@
       "line": null
     },
     {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
-      "line": null
-    },
-    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: panic",
       "path": "SS-012/negative2.rs",
-      "line": null
-    },
-    {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
       "line": null
     },
     {
@@ -13287,24 +13266,10 @@
       "line": null
     },
     {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
-      "line": null
-    },
-    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: panic",
       "path": "SS-014/negative.rs",
-      "line": null
-    },
-    {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
       "line": null
     },
     {
@@ -13315,24 +13280,10 @@
       "line": null
     },
     {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
-      "line": null
-    },
-    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: panic",
       "path": "SS-014/negative3.rs",
-      "line": null
-    },
-    {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
       "line": null
     },
     {
@@ -13392,13 +13343,6 @@
       "line": null
     },
     {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
-      "line": null
-    },
-    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: panic",
@@ -13406,24 +13350,10 @@
       "line": null
     },
     {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
-      "line": null
-    },
-    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: panic",
       "path": "SS-030/negative.rs",
-      "line": null
-    },
-    {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
       "line": null
     },
     {
@@ -13531,13 +13461,6 @@
       "level": "info",
       "message": "2 macro invocation(s) were not expanded: panic, symbol_short",
       "path": "SS-048/negative.rs",
-      "line": null
-    },
-    {
-      "code": "CFG-002",
-      "level": "warning",
-      "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
-      "path": null,
       "line": null
     },
     {

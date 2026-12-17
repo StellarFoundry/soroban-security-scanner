@@ -1,5 +1,6 @@
 //! SS-028: cross-contract call before a state mutation without a guard.
 
+use crate::analysis::cfg::Reachability;
 use crate::category::Category;
 use crate::confidence::Confidence;
 use crate::context::AnalysisContext;
@@ -53,8 +54,12 @@ impl Rule for MissingReentrancyGuard {
                     continue;
                 }
                 let facts = ctx.facts_for_function(source, &func);
+                let graph = ctx.cfg_for_function(source, &func);
                 let mutations = facts.storage_mutations();
                 for call in facts.ordered_cross_contract_calls() {
+                    if graph.path_context_at(call.line).reachability == Reachability::Unreachable {
+                        continue;
+                    }
                     let Some(mutation) = mutations
                         .iter()
                         .filter(|mutation| mutation.start_byte > call.start_byte)
@@ -159,6 +164,25 @@ mod tests {
                     env.storage().persistent().set(&Key::Balance, &amount);
                     let client = TokenClient::new(&env, &token);
                     client.transfer(&env.current_contract_address(), &token, &amount);
+                }
+            }
+            "#,
+            Box::new(MissingReentrancyGuard),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn skips_call_proven_unreachable_by_a_complete_cfg() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Vault {
+                pub fn withdraw(env: Env, token: Address, amount: i128) {
+                    return;
+                    let client = TokenClient::new(&env, &token);
+                    client.transfer(&env.current_contract_address(), &token, &amount);
+                    env.storage().persistent().set(&Key::Balance, &amount);
                 }
             }
             "#,

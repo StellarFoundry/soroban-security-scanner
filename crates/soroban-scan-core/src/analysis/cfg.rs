@@ -13,9 +13,17 @@
 use std::collections::BTreeMap;
 
 use syn::spanned::Spanned;
+use syn::visit::{self, Visit};
 use syn::{Block, Expr, Stmt};
 
 use super::taint::{span_of, Span};
+
+/// Macro invocations whose expansion always diverges by panicking.
+///
+/// Conditional panic constructs (`assert!`, `unwrap`, `expect`) are not in this
+/// list: their fall-through path exists, so treating them as unconditional
+/// exits would fabricate edges. They remain unmodelled `Unknown` constructs.
+const PANIC_MACROS: &[&str] = &["panic", "todo", "unimplemented", "unreachable"];
 
 /// Maximum number of nodes in one function graph.
 pub const MAX_CFG_NODES: usize = 256;
@@ -47,8 +55,55 @@ pub enum NodeKind {
     Match,
     /// A `return` expression.
     Return,
+    /// A `?` expression; the error path exits and the success path continues.
+    Try,
+    /// A diverging panic path (`panic!`, `todo!`, `unimplemented!`,
+    /// `unreachable!`).
+    Panic,
     /// A construct the builder deliberately does not model.
     Unknown,
+}
+
+/// The kind of modelled early exit that can leave a function before its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ExitKind {
+    /// A `return` expression.
+    Return,
+    /// A `?` expression whose error path returns from the function.
+    Try,
+    /// A `panic!`-family macro that aborts the invocation.
+    Panic,
+}
+
+impl ExitKind {
+    /// Stable lowercase label used in diagnostics and evidence.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ExitKind::Return => "return",
+            ExitKind::Try => "try",
+            ExitKind::Panic => "panic",
+        }
+    }
+
+    /// Source-shaped label for rule evidence, for example `` `return` ``.
+    pub fn label(self) -> &'static str {
+        match self {
+            ExitKind::Return => "`return`",
+            ExitKind::Try => "`?`",
+            ExitKind::Panic => "`panic!`",
+        }
+    }
+}
+
+/// A modelled early-exit path in a function graph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EarlyExit {
+    /// Node id of the exiting construct.
+    pub node: usize,
+    /// What kind of early exit it is.
+    pub kind: ExitKind,
+    /// Source span of the construct.
+    pub span: Span,
 }
 
 /// A construct the control-flow builder does not model.
@@ -132,6 +187,44 @@ impl ControlFlowGraph {
         self.reachable.get(id).copied().unwrap_or(false)
     }
 
+    /// Whether the builder modelled the whole body without a cap or an
+    /// unmodelled construct.
+    ///
+    /// A complete graph is the only evidence that can prove a line
+    /// unreachable. Truncated graphs and graphs with [`NodeKind::Unknown`]
+    /// nodes are incomplete.
+    pub fn is_complete(&self) -> bool {
+        !self.truncated && !self.nodes.iter().any(|node| node.kind == NodeKind::Unknown)
+    }
+
+    /// Modelled early-exit paths in node id order.
+    pub fn early_exits(&self) -> impl Iterator<Item = EarlyExit> + '_ {
+        self.nodes.iter().filter_map(|node| {
+            let kind = match node.kind {
+                NodeKind::Return => ExitKind::Return,
+                NodeKind::Try => ExitKind::Try,
+                NodeKind::Panic => ExitKind::Panic,
+                _ => return None,
+            };
+            Some(EarlyExit {
+                node: node.id,
+                kind,
+                span: node.span,
+            })
+        })
+    }
+
+    /// Nearest modelled early exit at or before a 1-based source line.
+    ///
+    /// Ties are broken by node id so the result is deterministic. This is
+    /// evidence context only: it does not by itself prove that a later line is
+    /// unreachable unless the graph is also [`complete`](Self::is_complete).
+    pub fn preceding_early_exit(&self, line: usize) -> Option<EarlyExit> {
+        self.early_exits()
+            .filter(|exit| exit.span.line <= line)
+            .max_by_key(|exit| (exit.span.line, exit.node))
+    }
+
     /// Node ids reachable from the entry node, in id order.
     pub fn reachable_nodes(&self) -> impl Iterator<Item = usize> + '_ {
         self.reachable
@@ -147,6 +240,10 @@ impl ControlFlowGraph {
     /// When every node covering the line is unreachable the result is
     /// [`Reachability::Unreachable`]. A line the graph does not cover is
     /// [`Reachability::Unknown`], never a guess.
+    ///
+    /// Callers that need to treat `Unreachable` as proof of an impossible path
+    /// must use [`path_context_at`](Self::path_context_at), which reports
+    /// `Unknown` for an incomplete graph.
     pub fn reachability_at(&self, line: usize) -> Reachability {
         let mut covered = false;
         for node in &self.nodes {
@@ -163,6 +260,43 @@ impl ControlFlowGraph {
             Reachability::Unknown
         }
     }
+
+    /// Path context for a 1-based source line, used by ordering rules.
+    ///
+    /// An incomplete graph (`truncated` or containing an [`NodeKind::Unknown`]
+    /// node) always yields [`Reachability::Unknown`], so no rule can claim a
+    /// path is impossible without a complete graph. When the graph is complete
+    /// the reachability is the same as [`reachability_at`](Self::reachability_at).
+    /// The nearest preceding early exit is reported as context whether or not
+    /// the line itself is reachable.
+    pub fn path_context_at(&self, line: usize) -> PathContext {
+        let complete = self.is_complete();
+        PathContext {
+            reachability: if complete {
+                self.reachability_at(line)
+            } else {
+                Reachability::Unknown
+            },
+            complete,
+            preceding_early_exit: self.preceding_early_exit(line),
+        }
+    }
+}
+
+/// Static path context for one source line.
+///
+/// Ordering rules use this to avoid making claims about paths the graph cannot
+/// prove. An incomplete path is marked [`Reachability::Unknown`], never
+/// guessed as reachable or unreachable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PathContext {
+    /// Reachability label; `Unknown` when the graph is incomplete or does not
+    /// cover the line.
+    pub reachability: Reachability,
+    /// True when the graph is complete (`!truncated` and no unknown nodes).
+    pub complete: bool,
+    /// Nearest modelled early exit at or before the line, if any.
+    pub preceding_early_exit: Option<EarlyExit>,
 }
 
 /// Whether a source line is reachable from a function entry.
@@ -382,13 +516,90 @@ impl Builder {
                     if is_control_flow(&init.expr) {
                         return self.build_expr(&init.expr, incoming, depth);
                     }
+                    return self.build_simple(&init.expr, span_of(local), incoming, depth);
                 }
                 self.simple(NodeKind::Statement, span_of(local), incoming, depth)
             }
             Stmt::Expr(expr, _) => self.build_expr(expr, incoming, depth),
             Stmt::Item(item) => self.unknown(UnmodelledKind::Item, span_of(item), incoming, depth),
-            Stmt::Macro(mac) => self.unknown(UnmodelledKind::Macro, span_of(mac), incoming, depth),
+            Stmt::Macro(mac) => {
+                if is_panic_macro(&mac.mac) {
+                    self.emit_early_exit(ExitKind::Panic, span_of(mac), incoming, depth)
+                } else {
+                    self.unknown(UnmodelledKind::Macro, span_of(mac), incoming, depth)
+                }
+            }
         }
+    }
+
+    /// Builds a non-control-flow expression as a statement, adding explicit
+    /// nodes for any `?` or panic path nested inside it.
+    fn build_simple(
+        &mut self,
+        expr: &Expr,
+        span: Span,
+        incoming: Vec<usize>,
+        depth: usize,
+    ) -> Vec<usize> {
+        let exits = collect_early_exits(expr);
+        if exits.is_empty() {
+            return self.simple(NodeKind::Statement, span, incoming, depth);
+        }
+        let current = self.emit_early_exits(&exits, incoming, depth);
+        if current.is_empty() {
+            // The enclosing statement cannot be reached on a fall-through path.
+            // Keep a dead Statement node so its full span stays covered.
+            let _ = self.simple(NodeKind::Statement, span, Vec::new(), depth);
+            return Vec::new();
+        }
+        self.simple(NodeKind::Statement, span, current, depth)
+    }
+
+    fn emit_early_exit(
+        &mut self,
+        kind: ExitKind,
+        span: Span,
+        incoming: Vec<usize>,
+        depth: usize,
+    ) -> Vec<usize> {
+        let node_kind = match kind {
+            ExitKind::Return => NodeKind::Return,
+            ExitKind::Try => NodeKind::Try,
+            ExitKind::Panic => NodeKind::Panic,
+        };
+        let nodes = self.simple(node_kind, span, incoming, depth);
+        for from in &nodes {
+            self.edge(*from, 1);
+        }
+        match kind {
+            // `?` continues on success and exits on error.
+            ExitKind::Try => nodes,
+            // `return` and panic macros leave no fall-through path.
+            ExitKind::Return | ExitKind::Panic => Vec::new(),
+        }
+    }
+
+    fn emit_early_exits(
+        &mut self,
+        exits: &[(ExitKind, Span)],
+        mut current: Vec<usize>,
+        depth: usize,
+    ) -> Vec<usize> {
+        for (kind, span) in exits {
+            current = self.emit_early_exit(*kind, *span, current, depth);
+            if current.is_empty() {
+                break;
+            }
+        }
+        current
+    }
+
+    fn build_condition(&mut self, expr: &Expr, incoming: Vec<usize>, depth: usize) -> Vec<usize> {
+        let exits = collect_early_exits(expr);
+        if exits.is_empty() {
+            return incoming;
+        }
+        self.emit_early_exits(&exits, incoming, depth)
     }
 
     fn build_expr(&mut self, expr: &Expr, incoming: Vec<usize>, depth: usize) -> Vec<usize> {
@@ -402,8 +613,14 @@ impl Builder {
             Expr::If(node) => {
                 // Header spans stay at the construct start so a line inside a
                 // branch is decided by that branch's own statements.
-                let cond = self.simple(NodeKind::Branch, point_span(expr), incoming, depth);
-                let cond = cond.first().copied().unwrap_or(0);
+                let incoming = self.build_condition(&node.cond, incoming, depth);
+                let Some(cond) = self
+                    .simple(NodeKind::Branch, point_span(expr), incoming, depth)
+                    .first()
+                    .copied()
+                else {
+                    return Vec::new();
+                };
                 let mut exits = self.build_block(&node.then_branch, vec![cond], depth + 1);
                 match &node.else_branch {
                     Some((_, else_expr)) => {
@@ -414,17 +631,25 @@ impl Builder {
                 exits
             }
             Expr::While(node) => {
+                let incoming = self.build_condition(&node.cond, incoming, depth);
                 self.build_loop(point_span(expr), &node.body, incoming, depth, true)
             }
             Expr::ForLoop(node) => {
+                let incoming = self.build_condition(&node.expr, incoming, depth);
                 self.build_loop(point_span(expr), &node.body, incoming, depth, true)
             }
             Expr::Loop(node) => {
                 self.build_loop(point_span(expr), &node.body, incoming, depth, false)
             }
             Expr::Match(node) => {
-                let header = self.simple(NodeKind::Match, point_span(expr), incoming, depth);
-                let header = header.first().copied().unwrap_or(0);
+                let incoming = self.build_condition(&node.expr, incoming, depth);
+                let Some(header) = self
+                    .simple(NodeKind::Match, point_span(expr), incoming, depth)
+                    .first()
+                    .copied()
+                else {
+                    return Vec::new();
+                };
                 let mut exits = Vec::new();
                 for arm in &node.arms {
                     exits.extend(self.build_expr(&arm.body, vec![header], depth + 1));
@@ -437,12 +662,9 @@ impl Builder {
             Expr::Block(node) => self.build_block(&node.block, incoming, depth),
             Expr::Unsafe(node) => self.build_block(&node.block, incoming, depth),
             Expr::Return(_) => {
-                let exits = self.simple(NodeKind::Return, span_of(expr), incoming, depth);
-                for from in &exits {
-                    self.edge(*from, 1);
-                }
-                Vec::new()
+                self.emit_early_exit(ExitKind::Return, span_of(expr), incoming, depth)
             }
+            Expr::Try(_) => self.emit_early_exit(ExitKind::Try, span_of(expr), incoming, depth),
             Expr::Break(_) => {
                 // Break/continue targets are not modelled. The node stays
                 // explicit so a reader knows the successor is not the source
@@ -452,6 +674,9 @@ impl Builder {
             Expr::Continue(_) => {
                 self.unknown(UnmodelledKind::Continue, span_of(expr), incoming, depth)
             }
+            Expr::Macro(node) if is_panic_macro(&node.mac) => {
+                self.emit_early_exit(ExitKind::Panic, span_of(expr), incoming, depth)
+            }
             Expr::Macro(_) => self.unknown(UnmodelledKind::Macro, span_of(expr), incoming, depth),
             Expr::Closure(_) => {
                 self.unknown(UnmodelledKind::Closure, span_of(expr), incoming, depth)
@@ -459,7 +684,7 @@ impl Builder {
             Expr::Async(_) => {
                 self.unknown(UnmodelledKind::AsyncBlock, span_of(expr), incoming, depth)
             }
-            _ => self.simple(NodeKind::Statement, span_of(expr), incoming, depth),
+            _ => self.build_simple(expr, span_of(expr), incoming, depth),
         }
     }
 
@@ -491,6 +716,67 @@ impl Builder {
 fn point_span<T: Spanned>(node: &T) -> Span {
     let start = node.span().start();
     Span::at(start.line, start.column + 1)
+}
+
+fn macro_name(mac: &syn::Macro) -> Option<String> {
+    mac.path
+        .segments
+        .last()
+        .map(|segment| segment.ident.to_string())
+}
+
+fn is_panic_macro(mac: &syn::Macro) -> bool {
+    macro_name(mac).is_some_and(|name| PANIC_MACROS.contains(&name.as_str()))
+}
+
+/// Collects nested early-exit constructs from one expression in source order.
+///
+/// Closures, `async` blocks, and nested items have their own return boundary,
+/// so the visitor does not descend into them. Unknown macros are not early
+/// exits; they stay explicit `Unknown` nodes.
+struct EarlyExitCollector {
+    sites: Vec<(ExitKind, Span)>,
+}
+
+impl EarlyExitCollector {
+    fn record(&mut self, kind: ExitKind, span: Span) {
+        self.sites.push((kind, span));
+    }
+}
+
+impl<'ast> Visit<'ast> for EarlyExitCollector {
+    fn visit_expr_try(&mut self, node: &'ast syn::ExprTry) {
+        self.record(ExitKind::Try, span_of(node));
+        visit::visit_expr_try(self, node);
+    }
+
+    fn visit_expr_return(&mut self, node: &'ast syn::ExprReturn) {
+        self.record(ExitKind::Return, span_of(node));
+        visit::visit_expr_return(self, node);
+    }
+
+    fn visit_expr_macro(&mut self, node: &'ast syn::ExprMacro) {
+        if is_panic_macro(&node.mac) {
+            self.record(ExitKind::Panic, span_of(node));
+        } else {
+            visit::visit_expr_macro(self, node);
+        }
+    }
+
+    fn visit_expr_closure(&mut self, _node: &'ast syn::ExprClosure) {}
+
+    fn visit_expr_async(&mut self, _node: &'ast syn::ExprAsync) {}
+
+    fn visit_item(&mut self, _item: &'ast syn::Item) {}
+}
+
+fn collect_early_exits(expr: &Expr) -> Vec<(ExitKind, Span)> {
+    let mut collector = EarlyExitCollector { sites: Vec::new() };
+    collector.visit_expr(expr);
+    collector
+        .sites
+        .sort_by_key(|(_, span)| (span.line, span.column));
+    collector.sites
 }
 
 fn is_control_flow(expr: &Expr) -> bool {
@@ -819,6 +1105,105 @@ mod tests {
         let first = cfg(body);
         let second = cfg(body);
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn question_mark_models_error_exit_and_success_fall_through() {
+        let graph = cfg("{\n let value = load()?;\n use_value(value);\n}");
+        let try_node = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Try)
+            .expect("try node");
+        assert!(graph.is_complete());
+        assert!(graph.is_reachable(try_node.id));
+        assert!(graph
+            .edges
+            .iter()
+            .any(|edge| edge.from == try_node.id && edge.to == graph.exit));
+        let after = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Statement && node.span.line == 3)
+            .expect("statement after try");
+        assert!(graph.is_reachable(after.id), "success path falls through");
+        let context = graph.path_context_at(after.span.line);
+        assert_eq!(context.reachability, Reachability::Reachable);
+        assert!(context.complete);
+        let exit = context.preceding_early_exit.expect("try exit context");
+        assert_eq!(exit.kind, ExitKind::Try);
+    }
+
+    #[test]
+    fn panic_macro_models_diverging_panic_path() {
+        let graph = cfg("{\n panic!(\"stop\");\n cleanup();\n}");
+        let panic = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Panic)
+            .expect("panic node");
+        assert!(graph.is_complete());
+        assert!(graph.is_reachable(panic.id));
+        assert!(graph
+            .edges
+            .iter()
+            .any(|edge| edge.from == panic.id && edge.to == graph.exit));
+        assert!(!graph.unmodelled.contains_key(&UnmodelledKind::Macro));
+        let cleanup = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Statement)
+            .expect("statement after panic");
+        assert!(!graph.is_reachable(cleanup.id));
+        let context = graph.path_context_at(cleanup.span.line);
+        assert_eq!(context.reachability, Reachability::Unreachable);
+        assert_eq!(
+            context.preceding_early_exit.map(|exit| exit.kind),
+            Some(ExitKind::Panic)
+        );
+    }
+
+    #[test]
+    fn path_context_marks_incomplete_graphs_unknown() {
+        let graph = cfg("{\n return;\n cleanup();\n unknown_macro!();\n}");
+        assert!(!graph.is_complete());
+        let cleanup = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Statement)
+            .expect("statement after return");
+        assert_eq!(
+            graph.reachability_at(cleanup.span.line),
+            Reachability::Unreachable
+        );
+        let context = graph.path_context_at(cleanup.span.line);
+        assert!(!context.complete);
+        assert_eq!(
+            context.reachability,
+            Reachability::Unknown,
+            "an incomplete graph must not expose unreachability as proof"
+        );
+        assert_eq!(
+            context.preceding_early_exit.map(|exit| exit.kind),
+            Some(ExitKind::Return)
+        );
+    }
+
+    #[test]
+    fn panic_in_a_branch_makes_only_that_branch_unreachable() {
+        let graph = cfg("{\n if stop { panic!(\"stop\"); }\n done();\n}");
+        let panic = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Panic)
+            .expect("panic node");
+        assert!(graph.is_reachable(panic.id));
+        let done = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Statement && node.span.line == 3)
+            .expect("statement after branch");
+        assert!(graph.is_reachable(done.id));
     }
 
     #[test]

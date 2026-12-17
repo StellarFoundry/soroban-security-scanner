@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Early-exit paths from `return`, `?`, and diverging panic macros (`panic!`,
+  `todo!`, `unimplemented!`, `unreachable!`) are modelled in the per-function
+  control-flow graph, including paths nested in simple statements, bindings,
+  conditions, and match scrutinees. `?` keeps its success fall-through and
+  edges to the exit on error; panic paths have no fall-through. `ControlFlowGraph`
+  exposes `is_complete()`, `early_exits()`, `preceding_early_exit()`, and
+  `path_context_at()`, which marks incomplete graphs `Unknown`. Ordering rules
+  (SS-013, SS-017, SS-028, SS-042) use this path context and never claim a path
+  is impossible without a complete graph. Fixtures cover early return, `?`, and
+  panic (`#292`).
 - The opt-in language server advertises `textDocument/codeAction` and offers a
   `quickfix` for scanner diagnostics that inserts the documented inline
   suppression directive with the exact rule id and a required reason

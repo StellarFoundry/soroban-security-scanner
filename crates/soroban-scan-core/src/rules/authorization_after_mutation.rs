@@ -1,5 +1,6 @@
 //! SS-017: authorization after a state mutation.
 
+use crate::analysis::cfg::Reachability;
 use crate::category::Category;
 use crate::confidence::Confidence;
 use crate::context::AnalysisContext;
@@ -47,6 +48,7 @@ impl Rule for AuthorizationAfterMutation {
                     continue;
                 }
                 let facts = ctx.facts_for_function(source, &func);
+                let graph = ctx.cfg_for_function(source, &func);
                 let earliest_auth = facts
                     .method_calls
                     .iter()
@@ -63,6 +65,14 @@ impl Rule for AuthorizationAfterMutation {
                     .into_iter()
                     .filter(|mutation| mutation.start_byte < auth_byte)
                 {
+                    // A complete CFG can prove this mutation line unreachable;
+                    // an incomplete or uncovered line stays Unknown and is not
+                    // treated as proof.
+                    if graph.path_context_at(mutation.line).reachability
+                        == Reachability::Unreachable
+                    {
+                        continue;
+                    }
                     let location = location_for(ctx, source, mutation.line, mutation.column);
                     let evidence = format!(
                         "storage mutation before authorization in `{}`: {}",
@@ -114,6 +124,42 @@ mod tests {
             Box::new(AuthorizationAfterMutation),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn skips_mutation_proven_unreachable_by_a_complete_cfg() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, admin: Address, value: u32) {
+                    return;
+                    env.storage().persistent().set(&DataKey::Value, &value);
+                    admin.require_auth();
+                }
+            }
+            "#,
+            Box::new(AuthorizationAfterMutation),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn keeps_finding_when_path_context_is_unknown() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, admin: Address, value: u32) {
+                    env.storage().persistent().set(&DataKey::Value, &value);
+                    unknown_macro!();
+                    admin.require_auth();
+                }
+            }
+            "#,
+            Box::new(AuthorizationAfterMutation),
+        );
+        assert_eq!(findings.len(), 1, "got: {findings:#?}");
     }
 
     #[test]

@@ -10,9 +10,13 @@ never executes or compiles the scanned project.
   `Arc<ControlFlowGraph>` for a function body.
 - `build_function_cfg(block)` builds a graph directly from a `syn::Block`.
 - `function_for_line(file, line)` finds the function body containing a line.
-- `ControlFlowGraph` exposes `nodes`, `edges`, `entry`, `exit`, `truncated`, and
-  `reachability_at(line)`.
+- `ControlFlowGraph` exposes `nodes`, `edges`, `entry`, `exit`, `truncated`,
+  `is_complete()`, `reachability_at(line)`, `early_exits()`,
+  `preceding_early_exit(line)`, and `path_context_at(line)`.
 - `Reachability` is `Reachable`, `Unknown`, or `Unreachable`.
+- `PathContext` carries `reachability`, `complete`, and `preceding_early_exit`
+  for ordering rules. Its reachability is `Unknown` whenever the graph is
+  incomplete.
 
 Each `CfgNode` carries a stable `id`, a `NodeKind`, and a `Span`. Each
 `CfgEdge` is a directed `from`/`to` pair. Node ids follow source traversal order
@@ -30,18 +34,28 @@ same graph.
 | `Loop` | A `while`, `for`, or `loop` header. |
 | `Match` | A `match` scrutinee. |
 | `Return` | A `return` expression. |
+| `Try` | A `?` expression; the error path exits and the success path continues. |
+| `Panic` | A diverging panic macro (`panic!`, `todo!`, `unimplemented!`, `unreachable!`). |
 | `Unknown` | A construct the builder deliberately does not model. |
 
 `if`/`else` forks into the then and else paths (an omitted `else` keeps the
 condition node as a fall-through). Loops add a back edge from the body exits to
 the header. Every `match` arm gets its own edge. A `return` edges to `Exit` and
 leaves no fall-through, so statements after it are marked unreachable rather
-than hidden.
+than hidden. A `?` edges to `Exit` on its error path and keeps its success
+fall-through, so code after it stays reachable. A diverging panic macro edges
+to `Exit` and leaves no fall-through. `?` and panic macros inside a simple
+statement, binding initializer, condition, or scrutinee are collected in source
+order; closures, `async` blocks, and nested items have their own return
+boundary and are not descended into.
 
 ## Unsupported constructs
 
-Macro statements, items inside blocks, `break`, `continue`, closures, and
-`async` blocks become `NodeKind::Unknown` nodes. `break` and `continue` targets
+Unknown macro statements (including conditional panics such as `assert!`),
+items inside blocks, `break`, `continue`, closures, and `async` blocks become
+`NodeKind::Unknown` nodes. `assert!`, `unwrap`, and `expect` have a fall-through
+path, so they are not treated as unconditional panic exits. `break` and
+`continue` targets
 are not modelled, so a bare `loop` continuation is an explicit `Unknown` node
 instead of an invented edge; `while`/`for` can always skip the body and keep
 their header as the exit. Unknown nodes are explicit: the builder never
@@ -74,6 +88,16 @@ when every covering node is unreachable, and `Unknown` when the graph does not
 cover the line. Spans are line-granular, so a construct sharing a line with a
 reachable node is considered reachable.
 
+`is_complete()` is true only when the graph is not truncated and has no
+`Unknown` node. `early_exits()` lists `return`, `?`, and panic nodes in node id
+order, and `preceding_early_exit(line)` returns the nearest one at or before a
+line as evidence context.
+
+`path_context_at(line)` is the path context exposed to ordering rules. For a
+complete graph its reachability matches `reachability_at(line)`. For an
+incomplete graph it reports `Reachability::Unknown`, so a rule never treats an
+incomplete path as proof that a line is impossible.
+
 The CFG ranks findings and lets rules that require complete reachability decide
 whether to report. See [Finding ranking](finding-ranking.md).
 
@@ -89,9 +113,14 @@ confidence.
 - The graph is per function and per file; there is no interprocedural CFG.
 - `break`/`continue` destinations are not resolved; loops are conservatively
   treated as able to exit.
+- Conditional panic constructs (`assert!`, `unwrap`, `expect`) are not modelled
+  as panic edges; they remain explicit `Unknown` constructs.
 - Trait method signatures without bodies have no graph.
 - Line-granular spans cannot distinguish two constructs on the same line.
 
 Tests in `crates/soroban-scan-core/src/analysis/cfg.rs` cover branches, loops,
-matches, returns, unknown constructs, caps, determinism, and line lookup;
-`tests/cfg_limits.rs` covers the diagnostic and the consumer skip behaviour.
+matches, returns, `?`, panic paths, unknown constructs, caps, determinism, and
+line lookup; `tests/cfg_early_exits.rs` uses the fixtures under `fixtures/cfg/`
+for early return, `?`, and panic paths and checks that incomplete path context
+is `Unknown`; `tests/cfg_limits.rs` covers the diagnostic and the consumer skip
+behaviour.

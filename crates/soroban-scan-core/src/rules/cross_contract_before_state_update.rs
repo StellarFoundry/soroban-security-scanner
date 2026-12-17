@@ -1,5 +1,6 @@
 //! SS-013: cross-contract call before the first state update.
 
+use crate::analysis::cfg::Reachability;
 use crate::category::Category;
 use crate::confidence::Confidence;
 use crate::context::AnalysisContext;
@@ -55,6 +56,7 @@ impl Rule for CrossContractBeforeStateUpdate {
                 }
 
                 let facts = ctx.facts_for_function(source, &func);
+                let graph = ctx.cfg_for_function(source, &func);
                 let Some(first_write) = facts
                     .storage_mutations()
                     .into_iter()
@@ -65,6 +67,11 @@ impl Rule for CrossContractBeforeStateUpdate {
 
                 for call in facts.ordered_cross_contract_calls() {
                     if call.start_byte >= first_write.start_byte {
+                        continue;
+                    }
+                    // Only a complete CFG can prove the call line unreachable;
+                    // Unknown covers incomplete, truncated, and uncovered lines.
+                    if graph.path_context_at(call.line).reachability == Reachability::Unreachable {
                         continue;
                     }
                     let location = location_for(ctx, source, call.line, call.column);
@@ -143,6 +150,44 @@ mod tests {
             Box::new(CrossContractBeforeStateUpdate),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn skips_call_proven_unreachable_by_a_complete_cfg() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Vault {
+                pub fn withdraw(env: Env, to: Address, amount: i128) {
+                    return;
+                    let client = TokenClient::new(&env, &to);
+                    client.transfer(&env.current_contract_address(), &to, &amount);
+                    env.storage().persistent().set(&Key::Pending, &amount);
+                }
+            }
+            "#,
+            Box::new(CrossContractBeforeStateUpdate),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn keeps_finding_when_path_context_is_unknown() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Vault {
+                pub fn withdraw(env: Env, to: Address, amount: i128) {
+                    let client = TokenClient::new(&env, &to);
+                    unknown_macro!();
+                    client.transfer(&env.current_contract_address(), &to, &amount);
+                    env.storage().persistent().set(&Key::Pending, &amount);
+                }
+            }
+            "#,
+            Box::new(CrossContractBeforeStateUpdate),
+        );
+        assert_eq!(findings.len(), 1, "got: {findings:#?}");
     }
 
     #[test]
