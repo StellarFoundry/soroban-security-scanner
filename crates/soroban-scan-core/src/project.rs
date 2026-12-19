@@ -229,6 +229,26 @@ mod tests {
     }
 
     #[test]
+    fn classifies_project_with_renamed_old_sdk_and_warns_sdk001() {
+        let root = tmpdir("renamed-sdk");
+        write(
+            &root.join("Cargo.toml"),
+            "[package]\nname = \"c\"\nversion = \"0.1.0\"\n\
+             [dependencies]\nvault_sdk = { package = \"soroban-sdk\", version = \"19.0.0\" }\n",
+        );
+        write(&root.join("src/lib.rs"), "fn f() {}");
+        let project = load_project(&root, &DiscoveryOptions::default()).unwrap();
+        assert_eq!(project.kind, ProjectKind::LikelySoroban);
+        assert!(project.soroban.has_sdk_dependency);
+        assert_eq!(project.soroban.sdk_versions, vec!["19.0.0"]);
+        assert!(project
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::UnsupportedSdkVersion));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn confirms_soroban_from_contract_macro() {
         let root = tmpdir("confirmed");
         write(
