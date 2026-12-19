@@ -114,11 +114,7 @@ fn has_length_guard_before(facts: &Facts, growth: &CallFact, block: &syn::Block)
         || has_macro_length_guard_before(block, &needle, (growth.line, growth.column))
 }
 
-fn has_macro_length_guard_before(
-    block: &syn::Block,
-    needle: &str,
-    growth: (usize, usize),
-) -> bool {
+fn has_macro_length_guard_before(block: &syn::Block, needle: &str, growth: (usize, usize)) -> bool {
     let mut visitor = MacroLengthGuardVisitor {
         needle,
         growth,
