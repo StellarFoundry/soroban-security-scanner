@@ -985,14 +985,29 @@ pub fn facts_with_helpers_from_with_imports(
 }
 
 /// Names of functions defined in `summaries` that this fact set calls.
+///
+/// Free and associated calls resolve by name as before. Method calls resolve
+/// only when the receiver is `self`, because an external receiver such as
+/// `token.transfer(...)` could target any type and must not be bound to an
+/// unrelated same-file helper that happens to share the method name.
 fn direct_callees(facts: &Facts, summaries: &BTreeMap<String, Facts>) -> Vec<String> {
     let mut names: BTreeSet<String> = BTreeSet::new();
-    for call in facts.function_calls.iter().chain(facts.method_calls.iter()) {
+    for call in &facts.function_calls {
         if summaries.contains_key(&call.name) {
             names.insert(call.name.clone());
         }
     }
+    for call in &facts.method_calls {
+        if is_self_receiver(&call.context) && summaries.contains_key(&call.name) {
+            names.insert(call.name.clone());
+        }
+    }
     names.into_iter().collect()
+}
+
+fn is_self_receiver(context: &str) -> bool {
+    let compact: String = context.chars().filter(|c| !c.is_whitespace()).collect();
+    compact == "self" || compact == "Self"
 }
 
 /// Appends `src` facts into `dst`, preserving deterministic ordering.
@@ -1263,6 +1278,74 @@ mod tests {
         let facts = facts_with_helpers(&file, entry);
         assert!(facts.has_require_auth());
         assert_eq!(facts.persistent_mutations().len(), 1);
+    }
+
+    #[test]
+    fn external_method_call_does_not_merge_colliding_helper() {
+        let file = syn::parse_file(
+            r#"
+            #[contractimpl]
+            impl Wallet {
+                pub fn send(token: TokenClient, to: Address, amount: i128) {
+                    token.transfer(&to, &amount);
+                }
+                fn transfer(&self, to: &Address, amount: &i128) {
+                    self.admin.require_auth();
+                }
+            }
+            "#,
+        )
+        .unwrap();
+        let fns = contract_entry_functions(&file);
+        let entry = fns.iter().find(|f| f.name == "send").unwrap();
+        let facts = facts_with_helpers(&file, entry);
+        assert!(!facts.has_require_auth(), "got: {facts:#?}");
+    }
+
+    #[test]
+    fn self_method_call_still_merges_same_type_helper() {
+        let file = syn::parse_file(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set_value(&self, env: Env, v: u32) {
+                    self.check(&env);
+                    env.storage().persistent().set(&Key::V, &v);
+                }
+                fn check(&self, env: &Env) {
+                    admin(env).require_auth();
+                }
+            }
+            "#,
+        )
+        .unwrap();
+        let fns = contract_entry_functions(&file);
+        let entry = fns.iter().find(|f| f.name == "set_value").unwrap();
+        let facts = facts_with_helpers(&file, entry);
+        assert!(facts.has_require_auth(), "got: {facts:#?}");
+    }
+
+    #[test]
+    fn free_function_call_still_merges_same_file_helper() {
+        let file = syn::parse_file(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set_value(env: Env, v: u32) {
+                    check(&env);
+                    env.storage().persistent().set(&Key::V, &v);
+                }
+            }
+            fn check(env: &Env) {
+                admin(env).require_auth();
+            }
+            "#,
+        )
+        .unwrap();
+        let fns = contract_entry_functions(&file);
+        let entry = fns.iter().find(|f| f.name == "set_value").unwrap();
+        let facts = facts_with_helpers(&file, entry);
+        assert!(facts.has_require_auth(), "got: {facts:#?}");
     }
 
     #[test]
