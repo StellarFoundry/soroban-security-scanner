@@ -1,5 +1,10 @@
 //! SS-012: unbounded collection growth in an entry point.
 
+use quote::ToTokens;
+use syn::parse::Parser;
+use syn::spanned::Spanned;
+use syn::visit::{self, Visit};
+
 use crate::category::Category;
 use crate::confidence::Confidence;
 use crate::context::AnalysisContext;
@@ -64,7 +69,7 @@ impl Rule for UnboundedVecGrowth {
                     .method_calls
                     .iter()
                     .filter(|call| GROWTH_METHODS.contains(&call.name.as_str()))
-                    .filter(|growth| !has_length_guard_before(&facts, growth))
+                    .filter(|growth| !has_length_guard_before(&facts, growth, &func.block))
                 {
                     let location = location_for(ctx, source, growth.line, growth.column);
                     let evidence = format!(
@@ -80,8 +85,9 @@ impl Rule for UnboundedVecGrowth {
 
 /// True when an ordered comparison of this collection's `len()` appears before
 /// the growth call. Bare `.len()` calls, equality checks, and other receivers
-/// do not cap the collection.
-fn has_length_guard_before(facts: &Facts, growth: &CallFact) -> bool {
+/// do not cap the collection. Comparisons inside `assert!`-family macros are
+/// parsed from macro arguments and treated the same way.
+fn has_length_guard_before(facts: &Facts, growth: &CallFact, block: &syn::Block) -> bool {
     let receiver: String = growth
         .context
         .rsplit("::")
@@ -94,7 +100,7 @@ fn has_length_guard_before(facts: &Facts, growth: &CallFact) -> bool {
         return false;
     }
     let needle = format!("{receiver}.len()");
-    facts.comparisons.iter().any(|comparison| {
+    let guarded_by_comparison = facts.comparisons.iter().any(|comparison| {
         matches!(comparison.op.as_str(), "<" | "<=" | ">" | ">=")
             && (comparison.line, comparison.column) < (growth.line, growth.column)
             && comparison
@@ -103,7 +109,95 @@ fn has_length_guard_before(facts: &Facts, growth: &CallFact) -> bool {
                 .filter(|c| !c.is_whitespace())
                 .collect::<String>()
                 .contains(&needle)
-    })
+    });
+    guarded_by_comparison
+        || has_macro_length_guard_before(block, &needle, (growth.line, growth.column))
+}
+
+fn has_macro_length_guard_before(
+    block: &syn::Block,
+    needle: &str,
+    growth: (usize, usize),
+) -> bool {
+    let mut visitor = MacroLengthGuardVisitor {
+        needle,
+        growth,
+        found: false,
+    };
+    visitor.visit_block(block);
+    visitor.found
+}
+
+struct MacroLengthGuardVisitor<'a> {
+    needle: &'a str,
+    growth: (usize, usize),
+    found: bool,
+}
+
+impl<'ast> Visit<'ast> for MacroLengthGuardVisitor<'_> {
+    fn visit_macro(&mut self, node: &'ast syn::Macro) {
+        if !self.found && is_assert_macro(&node.path) {
+            let start = node.span().start();
+            if (start.line, start.column) < self.growth {
+                // Macro arguments are token streams rather than `syn::Expr`
+                // nodes, so parse the comma-separated expressions explicitly
+                // (as SS-014 does) and look for an ordered length comparison.
+                let parser =
+                    syn::punctuated::Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated;
+                if let Ok(expressions) = parser.parse2(node.tokens.clone()) {
+                    if expressions
+                        .iter()
+                        .any(|expression| expr_has_capped_len_comparison(expression, self.needle))
+                    {
+                        self.found = true;
+                    }
+                }
+            }
+        }
+        visit::visit_macro(self, node);
+    }
+}
+
+fn is_assert_macro(path: &syn::Path) -> bool {
+    path.segments
+        .last()
+        .is_some_and(|segment| segment.ident.to_string().contains("assert"))
+}
+
+fn expr_has_capped_len_comparison(expr: &syn::Expr, needle: &str) -> bool {
+    struct CappedLenVisitor<'a> {
+        needle: &'a str,
+        found: bool,
+    }
+
+    impl<'ast> Visit<'ast> for CappedLenVisitor<'_> {
+        fn visit_expr_binary(&mut self, node: &'ast syn::ExprBinary) {
+            if !self.found
+                && matches!(
+                    node.op,
+                    syn::BinOp::Lt(_) | syn::BinOp::Le(_) | syn::BinOp::Gt(_) | syn::BinOp::Ge(_)
+                )
+            {
+                let text: String = node
+                    .to_token_stream()
+                    .to_string()
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect();
+                if text.contains(self.needle) {
+                    self.found = true;
+                }
+            }
+            visit::visit_expr_binary(self, node);
+        }
+    }
+
+    let mut visitor = CappedLenVisitor {
+        needle,
+        found: false,
+    };
+    visitor.visit_expr(expr);
+    visitor.found
 }
 
 #[cfg(test)]
@@ -158,6 +252,52 @@ mod tests {
             Box::new(UnboundedVecGrowth),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn does_not_flag_a_capped_collection_with_assert_macro() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn add(env: Env, item: u32) {
+                    let mut items: Vec<u32> = env
+                        .storage()
+                        .persistent()
+                        .get(&DataKey::Items)
+                        .unwrap_or(Vec::new(&env));
+                    assert!(items.len() < MAX_ITEMS);
+                    items.push_back(item);
+                    env.storage().persistent().set(&DataKey::Items, &items);
+                }
+            }
+            "#,
+            Box::new(UnboundedVecGrowth),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn flags_ufcs_storage_write_like_a_dot_call_write() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn add(env: Env, store: Persistent, item: u32) {
+                    let mut items: Vec<u32> = env
+                        .storage()
+                        .persistent()
+                        .get(&DataKey::Items)
+                        .unwrap_or(Vec::new(&env));
+                    items.push_back(item);
+                    Persistent::set(&store, &DataKey::Items, &items);
+                }
+            }
+            "#,
+            Box::new(UnboundedVecGrowth),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-012");
     }
 
     #[test]

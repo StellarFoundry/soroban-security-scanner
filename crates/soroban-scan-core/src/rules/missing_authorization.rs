@@ -56,7 +56,7 @@ impl Rule for MissingAuthorization {
                 if facts.has_require_auth() {
                     continue;
                 }
-                for mutation in facts.storage_mutations() {
+                for mutation in facts.value_mutations() {
                     let location = location_for(ctx, source, mutation.line, mutation.column);
                     let evidence = format!(
                         "`{}` storage mutation with no authorization in `{}`: {}",
@@ -143,5 +143,37 @@ mod tests {
             Box::new(MissingAuthorization),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn does_not_flag_ttl_only_entry_points_from_examples() {
+        for file in ["ttl-guard.rs", "extend-ttl.rs"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/contracts/storage-ttl")
+                .join(file);
+            let source = std::fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()));
+            let findings = scan_rule(&source, Box::new(MissingAuthorization));
+            assert!(findings.is_empty(), "{file} produced: {findings:#?}");
+        }
+    }
+
+    #[test]
+    fn flags_value_write_alongside_ttl_refresh_without_auth() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn store_and_refresh(env: Env, key: u32, value: u32) {
+                    env.storage().persistent().set(&key, &value);
+                    env.storage().persistent().extend_ttl(&key, 5_000, 100_000);
+                }
+            }
+            "#,
+            Box::new(MissingAuthorization),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-001");
+        assert!(findings[0].evidence.contains("storage mutation"));
     }
 }

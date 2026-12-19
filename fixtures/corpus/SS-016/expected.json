@@ -98,6 +98,18 @@
       "file": "positive_alias.rs",
       "findings": [
         {
+          "rule_id": "SS-001",
+          "count": 2,
+          "severity": "high",
+          "confidence": null
+        },
+        {
+          "rule_id": "SS-011",
+          "count": 2,
+          "severity": "high",
+          "confidence": null
+        },
+        {
           "rule_id": "SS-016",
           "count": 2,
           "severity": "medium",
@@ -108,6 +120,18 @@
     {
       "file": "positive_glob.rs",
       "findings": [
+        {
+          "rule_id": "SS-001",
+          "count": 2,
+          "severity": "high",
+          "confidence": null
+        },
+        {
+          "rule_id": "SS-011",
+          "count": 2,
+          "severity": "high",
+          "confidence": null
+        },
         {
           "rule_id": "SS-016",
           "count": 2,

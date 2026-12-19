@@ -65,29 +65,38 @@ impl Rule for UnvalidatedDeployer {
                 if facts.has_require_auth() {
                     continue;
                 }
-                let Some(deployer) = facts
+                let deploy_calls: Vec<&super::util::CallFact> = facts
                     .method_calls
                     .iter()
-                    .find(|call| call.name == "deployer")
-                else {
-                    continue;
-                };
-                if !facts
-                    .method_calls
-                    .iter()
-                    .any(|call| DEPLOY_METHODS.contains(&call.name.as_str()))
-                {
+                    .filter(|call| DEPLOY_METHODS.contains(&call.name.as_str()))
+                    .filter(|call| is_env_deployer_chain(&call.context))
+                    .collect();
+                if deploy_calls.is_empty() {
                     continue;
                 }
-                let location = location_for(ctx, source, deployer.line, deployer.column);
-                let evidence = format!(
-                    "`env.deployer()` deployment without authorization in `{}`: {}",
-                    func.name, deployer.text
-                );
-                out.push(Finding::new(&METADATA, location, evidence));
+                for call in deploy_calls {
+                    let location = location_for(ctx, source, call.line, call.column);
+                    let evidence = format!(
+                        "`env.deployer()` deployment without authorization in `{}`: {}",
+                        func.name, call.text
+                    );
+                    out.push(Finding::new(&METADATA, location, evidence));
+                }
             }
         }
     }
+}
+
+/// Whether a deploy-like call's receiver is chained from `env.deployer()`.
+///
+/// The rendered receiver context of `env.deployer().with_current_contract(salt).deploy(wasm)`
+/// is the full builder chain leading to the deploy-like call. Requiring the
+/// whitespace-stripped context to start with `env.deployer()` ties the
+/// deployment call to the deployer result and ignores unrelated receivers whose
+/// methods happen to be named `deployer` or `deploy`.
+fn is_env_deployer_chain(context: &str) -> bool {
+    let normalized: String = context.chars().filter(|c| !c.is_whitespace()).collect();
+    normalized.starts_with("env.deployer()")
 }
 
 #[cfg(test)]
@@ -166,6 +175,71 @@ mod tests {
                 pub fn address(env: Env) -> Address {
                     let deployer = env.deployer();
                     deployer.current_contract_address()
+                }
+            }
+            "#,
+            Box::new(UnvalidatedDeployer),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn flags_chained_deploy_v2_and_wasm_upload() {
+        let v2 = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Factory {
+                pub fn create_v2(env: Env, wasm: BytesN<32>, salt: BytesN<32>) -> Address {
+                    env.deployer()
+                        .with_current_contract(salt)
+                        .deploy_v2(wasm, Vec::new(&env))
+                }
+            }
+            "#,
+            Box::new(UnvalidatedDeployer),
+        );
+        assert_eq!(v2.len(), 1);
+
+        let upload = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Factory {
+                pub fn upload(env: Env, wasm: BytesN<32>) -> BytesN<32> {
+                    env.deployer().upload_contract_wasm(wasm)
+                }
+            }
+            "#,
+            Box::new(UnvalidatedDeployer),
+        );
+        assert_eq!(upload.len(), 1);
+    }
+
+    #[test]
+    fn does_not_flag_unrelated_deployer_and_client_deploy() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Factory {
+                pub fn address(env: Env, other: FactoryClient, wasm: BytesN<32>) -> Address {
+                    other.deploy(wasm);
+                    env.deployer().current_contract_address()
+                }
+            }
+            "#,
+            Box::new(UnvalidatedDeployer),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn does_not_flag_a_deployer_named_method_on_other_receiver() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Factory {
+                pub fn create(env: Env, other: Other, wasm: BytesN<32>) {
+                    other.deployer().deploy(wasm);
+                    env.deployer().current_contract_address();
                 }
             }
             "#,
