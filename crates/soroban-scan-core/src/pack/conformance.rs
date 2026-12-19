@@ -253,15 +253,53 @@ fn resolve_safe_target(
         }
     }
 
-    let joined = pack_dir.join(rel_path);
-    let meta = std::fs::symlink_metadata(&joined).map_err(|e| {
-        ConformanceError::UnsafeTarget(format!("cannot access target {}: {e}", joined.display()))
+    let canonical_pack = std::fs::canonicalize(pack_dir).map_err(|e| {
+        ConformanceError::UnsafeTarget(format!(
+            "cannot resolve pack directory {}: {e}",
+            pack_dir.display()
+        ))
     })?;
-    if meta.file_type().is_symlink() {
+    let mut current = pack_dir.to_path_buf();
+    for component in rel_path.components() {
+        let Component::Normal(part) = component else {
+            continue;
+        };
+        current.push(part);
+        let meta = std::fs::symlink_metadata(&current).map_err(|e| {
+            ConformanceError::UnsafeTarget(format!(
+                "cannot access target {}: {e}",
+                current.display()
+            ))
+        })?;
+        if is_link_like(&meta) {
+            return Err(ConformanceError::UnsafeTarget(format!(
+                "conformance target {} must not contain symlinks",
+                current.display()
+            )));
+        }
+    }
+    let canonical_target = std::fs::canonicalize(&current).map_err(|e| {
+        ConformanceError::UnsafeTarget(format!("cannot resolve target {}: {e}", current.display()))
+    })?;
+    if !canonical_target.starts_with(&canonical_pack) {
         return Err(ConformanceError::UnsafeTarget(format!(
-            "conformance target {} must not be a symlink",
-            joined.display()
+            "conformance target '{trimmed}' escapes pack directory"
         )));
     }
-    Ok(joined)
+    Ok(canonical_target)
+}
+
+fn is_link_like(meta: &std::fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
 }

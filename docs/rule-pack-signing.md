@@ -173,7 +173,7 @@ If a private key is leaked or compromised:
 ## Security considerations
 
 - **Offline operation**: Verification runs entirely offline without network requests or external authority queries.
-- **Bounded execution**: Manifest and payload sizes are capped (1 MiB for `pack.toml`, 64 KiB for `pack.sig`, 256 KiB for `conformance.toml`, max 256 rules) to prevent resource exhaustion attacks, and symlinks or path-escaping targets are rejected.
+- **Bounded execution**: Manifest and payload sizes are capped (1 MiB for `pack.toml`, 64 KiB for `pack.sig`, 256 KiB for `conformance.toml`, max 256 rules) to prevent resource exhaustion attacks. Conformance targets are canonicalized under the canonical pack directory, and symlinks in any path component (including intermediate directories) or path-escaping targets are rejected.
 - **Zero secrets**: The scanner only reads and stores public keys. Private signing keys are never required or retained by the scanner.
 
 ## Safe loading and conformance tests

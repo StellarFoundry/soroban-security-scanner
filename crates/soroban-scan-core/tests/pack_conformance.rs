@@ -6,7 +6,7 @@
 //! - Broken, tampered, unsigned, incompatible, oversized, or path-escaping packs
 //!   fail clearly and safely.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ed25519_dalek::SigningKey;
@@ -286,10 +286,7 @@ checksum = "sha256:39143b33ecbaefbf4f5a11e266013b7b3dc64bd655d14a2428492c7b9d1ba
     );
 }
 
-#[test]
-fn path_traversal_in_conformance_target_is_rejected() {
-    let (keyring, sk_active) = setup_test_keyring();
-    let dir = temp_dir("path-traversal");
+fn write_signed_pack(dir: &Path, sk_active: &SigningKey, target: &str) {
     let manifest = r#"schema_version = 1
 
 [pack]
@@ -307,19 +304,67 @@ default_confidence = "low"
 description = "Tests path traversal rejection."
 checksum = "sha256:cd3b8df86678b7b8e03c3e5d59f969f782f0be78e03d8cbdf52bff2c3bc1cdca"
 "#;
-    let sig = PackSigner::sign("stellar-foundry-active", &sk_active, manifest.as_bytes());
+    let sig = PackSigner::sign("stellar-foundry-active", sk_active, manifest.as_bytes());
     std::fs::write(dir.join("pack.toml"), manifest).unwrap();
     std::fs::write(dir.join("pack.sig"), sig.to_toml().unwrap()).unwrap();
     std::fs::write(
         dir.join("conformance.toml"),
-        "target = \"../outside\"\n\n[[expected_findings]]\nrule_id = \"SS-001\"\n",
+        format!("target = \"{target}\"\n\n[[expected_findings]]\nrule_id = \"SS-001\"\n"),
     )
     .unwrap();
+}
+
+#[test]
+fn path_traversal_in_conformance_target_is_rejected() {
+    let (keyring, sk_active) = setup_test_keyring();
+    let dir = temp_dir("path-traversal");
+    write_signed_pack(&dir, &sk_active, "../outside");
 
     let err = ConformanceRunner::run(&dir, &keyring, VerificationPolicy::EnforceSigned)
         .expect_err("path traversal target must be rejected");
     let _ = std::fs::remove_dir_all(&dir);
 
+    assert!(
+        matches!(err, ConformanceError::UnsafeTarget(_)),
+        "expected UnsafeTarget, got: {err:?}"
+    );
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn symlinked_intermediate_directory_in_conformance_target_is_rejected() {
+    let (keyring, sk_active) = setup_test_keyring();
+    let root = temp_dir("symlinked-intermediate");
+    let dir = root.join("pack");
+    let outside = root.join("outside");
+    std::fs::create_dir_all(dir.join("fixtures")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("lib.rs"), "#![no_std]\n").unwrap();
+    let link = dir.join("fixtures").join("link");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    #[cfg(windows)]
+    {
+        let status = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(&link)
+            .arg(&outside)
+            .status()
+            .unwrap();
+        assert!(status.success(), "mklink /J failed");
+    }
+    write_signed_pack(&dir, &sk_active, "fixtures/link/lib.rs");
+
+    let result = ConformanceRunner::run(&dir, &keyring, VerificationPolicy::EnforceSigned);
+    #[cfg(unix)]
+    let _ = std::fs::remove_file(&link);
+    #[cfg(windows)]
+    let _ = std::fs::remove_dir(&link);
+    let _ = std::fs::remove_dir_all(&root);
+
+    let err = result.expect_err("symlinked intermediate target must be rejected");
     assert!(
         matches!(err, ConformanceError::UnsafeTarget(_)),
         "expected UnsafeTarget, got: {err:?}"
