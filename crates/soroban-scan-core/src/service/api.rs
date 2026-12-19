@@ -167,7 +167,7 @@ impl ScanApi {
         }
 
         let Some(limiter) = &self.rate_limit else {
-            return self.route(request);
+            return self.route(request, now);
         };
         // Authentication succeeded, so the header is a well-formed bearer value.
         let token = request
@@ -178,7 +178,7 @@ impl ScanApi {
             .unwrap_or_default();
         let decision = limiter.check(token, now);
         let response = if decision.allowed {
-            self.route(request)
+            self.route(request, now)
         } else {
             error_response(
                 429,
@@ -189,14 +189,14 @@ impl ScanApi {
         response.with_rate_limit(&decision)
     }
 
-    fn route(&self, request: &ApiRequest) -> ApiResponse {
+    fn route(&self, request: &ApiRequest, now: SystemTime) -> ApiResponse {
         match (request.method.as_str(), request.path.as_str()) {
             (method, "/v1/scans") if method.eq_ignore_ascii_case("POST") => {
-                self.submit(&request.body)
+                self.submit(&request.body, now)
             }
             (method, path) if method.eq_ignore_ascii_case("GET") => {
                 match path.strip_prefix("/v1/jobs/") {
-                    Some(id) if !id.is_empty() && !id.contains('/') => self.job(id),
+                    Some(id) if !id.is_empty() && !id.contains('/') => self.job(id, now),
                     _ => not_found(),
                 }
             }
@@ -209,6 +209,12 @@ impl ScanApi {
     /// Returns the job id when a job was processed and `None` when the queue is
     /// empty. A worker loop calls this repeatedly.
     pub fn run_next(&self) -> Result<Option<String>, JobStoreError> {
+        self.run_next_at(SystemTime::now())
+    }
+
+    /// Processes the oldest queued job at an explicit time; used by tests and
+    /// schedulers that supply their own clock.
+    pub fn run_next_at(&self, now: SystemTime) -> Result<Option<String>, JobStoreError> {
         let Some(id) = self.jobs.next_queued() else {
             return Ok(None);
         };
@@ -217,19 +223,19 @@ impl ScanApi {
 
         match self.process(&payload) {
             Ok(report) => {
-                if let Err(error) = self.jobs.complete(&id, report) {
+                if let Err(error) = self.jobs.complete_at(&id, report, now) {
                     let message = format!("cannot store report: {error}");
-                    let _ = self.jobs.fail(&id, message);
+                    let _ = self.jobs.fail_at(&id, message, now);
                 }
             }
             Err(message) => {
-                let _ = self.jobs.fail(&id, message);
+                let _ = self.jobs.fail_at(&id, message, now);
             }
         }
         Ok(Some(id))
     }
 
-    fn submit(&self, body: &[u8]) -> ApiResponse {
+    fn submit(&self, body: &[u8], now: SystemTime) -> ApiResponse {
         if body.len() > self.jobs.limits().max_payload_bytes {
             return error_response(
                 413,
@@ -266,7 +272,7 @@ impl ScanApi {
             );
         }
 
-        match self.jobs.submit(text) {
+        match self.jobs.submit_at(text, now) {
             Ok(id) => ApiResponse {
                 status: 202,
                 body: json!({ "job_id": id, "status": "queued" }).to_string(),
@@ -276,8 +282,8 @@ impl ScanApi {
         }
     }
 
-    fn job(&self, id: &str) -> ApiResponse {
-        let job = match self.jobs.get_at(id, SystemTime::now()) {
+    fn job(&self, id: &str, now: SystemTime) -> ApiResponse {
+        let job = match self.jobs.get_at(id, now) {
             Ok(job) => job,
             Err(error) => return job_error_response(&error),
         };
@@ -468,6 +474,42 @@ mod tests {
         assert_eq!(done.status, 200);
         assert_eq!(body(&done)["status"], "completed");
         assert!(body(&done)["report"]["findings"].is_array());
+    }
+
+    #[test]
+    fn handle_at_clock_controls_expiration_after_retention() {
+        let api = ScanApi::new(
+            ApiAuthConfig {
+                bearer_token: Some("test-token_123".to_string()),
+            },
+            JobLimits {
+                retention: Duration::from_secs(60),
+                ..JobLimits::default()
+            },
+        );
+        let accepted = handle_at(&api, r#"{"source":"pub fn f() {}","file":"lib.rs"}"#, 0);
+        assert_eq!(accepted.status, 202);
+        let id = body(&accepted)["job_id"].as_str().unwrap().to_string();
+
+        assert_eq!(
+            api.run_next_at(at(10)).unwrap().as_deref(),
+            Some(id.as_str())
+        );
+
+        let poll_at = |seconds: u64| {
+            api.handle_at(
+                &ApiRequest::new("GET", format!("/v1/jobs/{id}"), "")
+                    .with_authorization("Bearer test-token_123"),
+                at(seconds),
+            )
+        };
+        let before_expiry = poll_at(69);
+        assert_eq!(before_expiry.status, 200);
+        assert_eq!(body(&before_expiry)["status"], "completed");
+
+        let expired = poll_at(70);
+        assert_eq!(expired.status, 410);
+        assert_eq!(body(&expired)["error"]["code"], "job_expired");
     }
 
     #[test]
