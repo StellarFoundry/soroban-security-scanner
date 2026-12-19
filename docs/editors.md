@@ -56,19 +56,19 @@ converts them to LSP positions before publishing:
 - Positions past the end of the document or line are clamped instead of
   producing an out-of-range diagnostic.
 
-Severity combines the finding severity with its confidence:
+Severity follows `soroban_scan_core::lsp_severity::SeverityPolicy`:
 
-| Finding severity | Confidence | LSP severity |
-|---|---|---|
-| critical, high | medium, high | Error |
-| critical, high | low | Warning |
-| medium | any | Warning |
-| low | any | Information |
-| info | any | Hint |
+| Finding severity | LSP severity |
+|---|---|
+| critical, high | Error (1) |
+| medium | Warning (2) |
+| low, info | Information (3) |
 
-A low-confidence finding is capped at Warning so a heuristic result is not
-presented with more certainty than the detector has. The diagnostic `data`
-field also carries the finding fingerprint and lowercase confidence.
+Confidence does not change the default mapping. The policy also supports opt-in
+per-severity overrides and low-confidence demotion by one level; see
+[editor integration](integration/editor-integration.md#severity-mapping-policy).
+The diagnostic `data` field also carries the finding fingerprint and lowercase
+confidence.
 
 ## Performance limits
 

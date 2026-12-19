@@ -16,12 +16,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use soroban_scan_core::confidence::Confidence;
 use soroban_scan_core::config::ScanConfig;
 use soroban_scan_core::engine;
+use soroban_scan_core::finding::Finding;
+use soroban_scan_core::lsp_severity::SeverityPolicy;
 use soroban_scan_core::model::DiagnosticCode;
 use soroban_scan_core::registry::RuleRegistry;
-use soroban_scan_core::severity::Severity;
 use soroban_scan_core::source::{self, ItemKind};
 
 /// Reject oversized messages so a client cannot exhaust server memory.
@@ -785,27 +785,10 @@ fn diagnostics_for(
     let name = document_name(uri);
     let outcome = engine::scan_source_str(text, &name, config, registry);
     let mut diagnostics = Vec::new();
+    let policy = SeverityPolicy::new();
 
     for finding in &outcome.findings {
-        let line = finding.location.line;
-        let column = finding.location.column.unwrap_or(1);
-        let end_line = finding.location.end_line.unwrap_or(line);
-        let end_column = match finding.location.end_column {
-            Some(column) => column,
-            None if end_line == line => column + 1,
-            None => 1,
-        };
-        diagnostics.push(json!({
-            "range": range_for(text, line, column, end_line, end_column),
-            "severity": diagnostic_severity(finding.severity, finding.confidence),
-            "code": finding.rule_id,
-            "source": SOURCE,
-            "message": format!("{}: {}", finding.title, finding.evidence),
-            "data": {
-                "fingerprint": finding.fingerprint,
-                "confidence": finding.confidence.as_str()
-            }
-        }));
+        diagnostics.push(finding_diagnostic(&policy, finding, text));
     }
 
     for diagnostic in &outcome.diagnostics {
@@ -1054,23 +1037,29 @@ fn selection_range(text: &str, line: usize, column: usize, name: &str) -> Value 
     })
 }
 
-/// Maps a finding severity and confidence to an LSP `DiagnosticSeverity`.
-///
-/// Severity supplies the base level: critical/high is error, medium warning,
-/// low information, and info a hint. A low-confidence finding is capped at
-/// warning so a heuristic high-severity result does not look certain.
-fn diagnostic_severity(severity: Severity, confidence: Confidence) -> u8 {
-    let base = match severity {
-        Severity::Critical | Severity::High => 1,
-        Severity::Medium => 2,
-        Severity::Low => 3,
-        Severity::Info => 4,
+/// Builds one LSP diagnostic for a finding using the documented severity policy.
+fn finding_diagnostic(policy: &SeverityPolicy, finding: &Finding, text: &str) -> Value {
+    let line = finding.location.line;
+    let column = finding.location.column.unwrap_or(1);
+    let end_line = finding.location.end_line.unwrap_or(line);
+    let end_column = match finding.location.end_column {
+        Some(column) => column,
+        None if end_line == line => column + 1,
+        None => 1,
     };
-    if confidence == Confidence::Low && base < 2 {
-        2
-    } else {
-        base
-    }
+    json!({
+        "range": range_for(text, line, column, end_line, end_column),
+        "severity": policy
+            .map(finding.severity, finding.confidence)
+            .lsp_value(),
+        "code": finding.rule_id,
+        "source": SOURCE,
+        "message": format!("{}: {}", finding.title, finding.evidence),
+        "data": {
+            "fingerprint": finding.fingerprint,
+            "confidence": finding.confidence.as_str()
+        }
+    })
 }
 
 /// Converts a 1-based byte column to a zero-based UTF-16 LSP position.
@@ -1357,23 +1346,40 @@ mod tests {
     }
 
     #[test]
-    fn severity_and_confidence_map_to_lsp_levels() {
-        let cases = [
-            (Severity::Critical, Confidence::High, 1),
-            (Severity::High, Confidence::Medium, 1),
-            (Severity::Critical, Confidence::Low, 2),
-            (Severity::High, Confidence::Low, 2),
-            (Severity::Medium, Confidence::High, 2),
-            (Severity::Medium, Confidence::Low, 2),
-            (Severity::Low, Confidence::High, 3),
-            (Severity::Info, Confidence::High, 4),
+    fn lsp_diagnostics_match_severity_policy_across_severities_and_confidences() {
+        use soroban_scan_core::confidence::Confidence;
+        use soroban_scan_core::finding::SourceLocation;
+        use soroban_scan_core::severity::Severity;
+
+        let registry = RuleRegistry::with_default_rules();
+        let meta = registry.metadata().next().expect("registered rule");
+        let text = "fn f() {}\n";
+        let policies = [
+            SeverityPolicy::new(),
+            SeverityPolicy::from_overrides([("medium", "error"), ("info", "hint")], true)
+                .expect("valid overrides"),
         ];
-        for (severity, confidence, expected) in cases {
-            assert_eq!(
-                diagnostic_severity(severity, confidence),
-                expected,
-                "{severity:?}/{confidence:?}"
-            );
+        for policy in &policies {
+            for severity in [
+                Severity::Info,
+                Severity::Low,
+                Severity::Medium,
+                Severity::High,
+                Severity::Critical,
+            ] {
+                for confidence in [Confidence::Low, Confidence::Medium, Confidence::High] {
+                    let mut finding =
+                        Finding::new(meta, SourceLocation::new("document.rs", 1), "evidence");
+                    finding.severity = severity;
+                    finding.confidence = confidence;
+                    let diagnostic = finding_diagnostic(policy, &finding, text);
+                    assert_eq!(
+                        diagnostic["severity"],
+                        json!(policy.map(severity, confidence).lsp_value()),
+                        "{severity:?}/{confidence:?}"
+                    );
+                }
+            }
         }
     }
 
