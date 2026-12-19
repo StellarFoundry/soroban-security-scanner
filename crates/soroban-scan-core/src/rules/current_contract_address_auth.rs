@@ -69,10 +69,13 @@ impl Rule for CurrentContractAddressAuth {
                     );
                     out.push(Finding::new(&METADATA, location, evidence));
                 }
-                // Also catch the UFCS form if it ever appears.
+                // Also catch the UFCS form, where the address is an argument.
                 for call in &facts.function_calls {
                     if !is_require_auth(&call.name)
-                        || !mentions_current_contract_address(&call.context)
+                        || !call
+                            .args
+                            .iter()
+                            .any(|arg| mentions_current_contract_address(arg))
                     {
                         continue;
                     }
@@ -135,6 +138,23 @@ mod tests {
             Box::new(CurrentContractAddressAuth),
         );
         assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn flags_ufcs_require_auth_with_contract_address_argument() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn guarded(env: Env) {
+                    Address::require_auth(&env.current_contract_address());
+                }
+            }
+            "#,
+            Box::new(CurrentContractAddressAuth),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-027");
     }
 
     #[test]
