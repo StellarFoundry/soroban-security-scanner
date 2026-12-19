@@ -26,7 +26,7 @@ pub use registry::{
     PackRegistry, PackRegistryEntry, PackRegistryError, PACK_REGISTRY_SCHEMA_VERSION,
 };
 pub use sandbox::{
-    run_bounded, PackLimitError, PackLimits, PackOutcome, DEFAULT_MAX_DURATION,
+    run_bounded, BoundedOutput, PackLimitError, PackLimits, PackOutcome, DEFAULT_MAX_DURATION,
     DEFAULT_MAX_OUTPUT_BYTES, DEFAULT_MAX_RULES,
 };
 pub use signing::{

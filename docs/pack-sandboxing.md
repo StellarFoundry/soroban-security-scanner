@@ -23,9 +23,10 @@ be documented in the pack's review.
 use soroban_scan_core::pack::sandbox::{run_bounded, PackLimits};
 
 let limits = PackLimits::default();
-let outcome = run_bounded(limits, manifest.rules.len(), move || {
-    // Pack work; return a bounded textual diagnostic or finding summary.
-    String::new()
+let outcome = run_bounded(limits, manifest.rules.len(), move |out| {
+    // Pack work; write a bounded textual diagnostic or finding summary in chunks.
+    out.write_str("finding: bounded output")?;
+    Ok(())
 })?;
 ```
 
@@ -33,11 +34,11 @@ let outcome = run_bounded(limits, manifest.rules.len(), move || {
 
 1. Rejects a pack whose declared rule count exceeds `max_rules` before running
    any code.
-2. Runs the pack on a worker thread.
+2. Runs the pack on a worker thread, passing it a bounded output sink.
 3. Fails closed with `PackLimitError::Timeout` if it does not finish within
    `max_duration`.
-4. Fails closed with `PackLimitError::OutputTooLarge` if the output exceeds
-   `max_output_bytes`.
+4. Fails closed with `PackLimitError::OutputTooLarge` as soon as a write would
+   exceed `max_output_bytes`; the excess bytes are never buffered.
 5. Converts a panic into `PackLimitError::PackFailed`, so a broken pack is a
    diagnostic rather than a crash.
 
@@ -47,8 +48,9 @@ let outcome = run_bounded(limits, manifest.rules.len(), move || {
 - A timeout detaches the worker thread because Rust cannot forcibly cancel it.
   Callers must treat a timeout as terminal and must not wait for the abandoned
   work.
-- The output and rule-count caps bound the memory a pack can force the scanner
-  to retain. They do not sandbox arbitrary native code; packs remain data-only
+- The output sink and rule-count caps bound the memory a pack can force the
+  scanner to retain, and producers fail as soon as the output cap would be
+  exceeded. They do not sandbox arbitrary native code; packs remain data-only
   in v1 and must not spawn processes or open sockets.
 
 ## Failure reporting

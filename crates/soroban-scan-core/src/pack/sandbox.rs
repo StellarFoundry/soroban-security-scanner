@@ -74,17 +74,60 @@ pub struct PackOutcome {
     pub elapsed: Duration,
 }
 
+/// Bounded UTF-8 sink that pack producers write output into.
+///
+/// The sink retains at most its configured limit. Once a write would exceed the
+/// limit it fails with [`PackLimitError::OutputTooLarge`] without copying the
+/// excess bytes, so a producer must stop or fail instead of allocating an
+/// arbitrarily large result.
+#[derive(Debug)]
+pub struct BoundedOutput {
+    limit: usize,
+    buffer: String,
+}
+
+impl BoundedOutput {
+    /// Creates a sink retaining at most `limit` bytes.
+    pub fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            buffer: String::new(),
+        }
+    }
+
+    /// Appends `chunk`, failing closed if the limit would be exceeded.
+    pub fn write_str(&mut self, chunk: &str) -> Result<(), PackLimitError> {
+        if chunk.len() > self.limit.saturating_sub(self.buffer.len()) {
+            return Err(PackLimitError::OutputTooLarge { limit: self.limit });
+        }
+        self.buffer.push_str(chunk);
+        Ok(())
+    }
+
+    /// Number of bytes currently retained.
+    pub fn len(&self) -> usize {
+        self.buffer.len()
+    }
+
+    /// Whether no output has been written.
+    pub fn is_empty(&self) -> bool {
+        self.buffer.is_empty()
+    }
+}
+
 /// Runs `run` under `limits`, returning bounded output or a diagnostic error.
 ///
-/// The rule count is checked before any work starts. Output is checked after
-/// the worker finishes, and a panic is converted to [`PackLimitError::PackFailed`].
+/// The rule count is checked before any work starts. Output is written through
+/// a [`BoundedOutput`] so exceeding `max_output_bytes` stops production
+/// immediately instead of after buffering the full result. A panic is converted
+/// to [`PackLimitError::PackFailed`].
 pub fn run_bounded<F>(
     limits: PackLimits,
     rule_count: usize,
     run: F,
 ) -> Result<PackOutcome, PackLimitError>
 where
-    F: FnOnce() -> String + Send + 'static,
+    F: FnOnce(&mut BoundedOutput) -> Result<(), PackLimitError> + Send + 'static,
 {
     if rule_count > limits.max_rules {
         return Err(PackLimitError::TooManyRules {
@@ -95,22 +138,24 @@ where
 
     let (sender, receiver) = mpsc::channel();
     let start = Instant::now();
+    let max_output_bytes = limits.max_output_bytes;
     let _worker = std::thread::spawn(move || {
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run));
-        let _ = sender.send(result);
+        let mut output = BoundedOutput::new(max_output_bytes);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut output)));
+        let outcome = match result {
+            Ok(Ok(())) => Ok(output.buffer),
+            Ok(Err(error)) => Err(error),
+            Err(_) => Err(PackLimitError::PackFailed),
+        };
+        let _ = sender.send(outcome);
     });
 
     match receiver.recv_timeout(limits.max_duration) {
-        Ok(Ok(output)) => {
-            let elapsed = start.elapsed();
-            if output.len() > limits.max_output_bytes {
-                return Err(PackLimitError::OutputTooLarge {
-                    limit: limits.max_output_bytes,
-                });
-            }
-            Ok(PackOutcome { output, elapsed })
-        }
-        Ok(Err(_)) => Err(PackLimitError::PackFailed),
+        Ok(Ok(output)) => Ok(PackOutcome {
+            output,
+            elapsed: start.elapsed(),
+        }),
+        Ok(Err(error)) => Err(error),
         Err(RecvTimeoutError::Timeout) => Err(PackLimitError::Timeout(limits.max_duration)),
         Err(RecvTimeoutError::Disconnected) => Err(PackLimitError::PackFailed),
     }
@@ -130,8 +175,8 @@ mod tests {
 
     #[test]
     fn successful_pack_returns_bounded_output() {
-        let outcome = run_bounded(limits(Duration::from_secs(1), 8, 2), 2, || {
-            "findings".to_string()
+        let outcome = run_bounded(limits(Duration::from_secs(1), 8, 2), 2, |out| {
+            out.write_str("findings")
         })
         .unwrap();
         assert_eq!(outcome.output, "findings");
@@ -139,33 +184,63 @@ mod tests {
 
     #[test]
     fn oversized_output_fails_closed() {
-        let error = run_bounded(limits(Duration::from_secs(1), 4, 2), 0, || {
-            "too long".to_string()
+        let error = run_bounded(limits(Duration::from_secs(1), 4, 2), 0, |out| {
+            out.write_str("too long")
         })
         .unwrap_err();
         assert_eq!(error, PackLimitError::OutputTooLarge { limit: 4 });
     }
 
     #[test]
-    fn too_many_rules_are_rejected_before_execution() {
-        let error = run_bounded(limits(Duration::from_secs(1), 8, 2), 3, || {
-            "never runs".to_string()
+    fn oversized_write_is_not_buffered() {
+        let mut sink = BoundedOutput::new(4);
+        sink.write_str("ab").unwrap();
+        let error = sink.write_str("cde").unwrap_err();
+        assert_eq!(error, PackLimitError::OutputTooLarge { limit: 4 });
+        assert_eq!(sink.buffer, "ab");
+        assert_eq!(sink.len(), 2);
+        assert!(!sink.is_empty());
+    }
+
+    #[test]
+    fn stops_producers_once_output_limit_is_exceeded() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&accepted);
+        let error = run_bounded(limits(Duration::from_secs(1), 16, 0), 0, move |out| {
+            for _ in 0..1_000_000 {
+                out.write_str("abcd")?;
+                counter.fetch_add(4, Ordering::SeqCst);
+            }
+            panic!("producer kept running past the output cap");
         })
         .unwrap_err();
+
+        assert_eq!(error, PackLimitError::OutputTooLarge { limit: 16 });
+        assert_eq!(accepted.load(Ordering::SeqCst), 16);
+    }
+
+    #[test]
+    fn too_many_rules_are_rejected_before_execution() {
+        let error =
+            run_bounded(limits(Duration::from_secs(1), 8, 2), 3, |_out| Ok(())).unwrap_err();
         assert_eq!(error, PackLimitError::TooManyRules { count: 3, limit: 2 });
     }
 
     #[test]
     fn panics_become_diagnostics() {
-        let error = run_bounded(PackLimits::default(), 0, || panic!("pack blew up")).unwrap_err();
+        let error =
+            run_bounded(PackLimits::default(), 0, |_out| panic!("pack blew up")).unwrap_err();
         assert_eq!(error, PackLimitError::PackFailed);
     }
 
     #[test]
     fn timeouts_fail_closed() {
-        let error = run_bounded(limits(Duration::from_millis(20), 8, 2), 0, || {
+        let error = run_bounded(limits(Duration::from_millis(20), 8, 2), 0, |out| {
             std::thread::sleep(Duration::from_millis(500));
-            "late".to_string()
+            out.write_str("late")
         })
         .unwrap_err();
         assert_eq!(error, PackLimitError::Timeout(Duration::from_millis(20)));
