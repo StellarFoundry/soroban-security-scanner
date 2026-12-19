@@ -89,7 +89,7 @@ pub struct RouteParam {
 pub struct ApiRoute {
     /// HTTP verb.
     pub method: HttpMethod,
-    /// URL path template (for example `/v1/jobs/{job_id}`).
+    /// URL path template (for example `/v1/jobs/{id}`).
     pub path: String,
     /// Unique OpenAPI `operationId`.
     pub operation_id: String,
@@ -126,137 +126,53 @@ pub fn is_internal_path(path: &str) -> bool {
         || normalized.starts_with("/metrics/")
 }
 
-/// Returns the complete route table implemented by the scanner API service,
-/// including internal endpoints that are filtered out during OpenAPI generation.
+/// Returns the complete route table implemented by the scanner API service.
+///
+/// Public routes are selected from the canonical [`crate::service::SERVED_ROUTES`]
+/// table so the generated contract can only document operations `ScanApi`
+/// actually dispatches. Reserved internal endpoints are retained as metadata
+/// and filtered out during OpenAPI generation.
 pub fn implemented_routes() -> Vec<ApiRoute> {
-    vec![
-        ApiRoute {
-            method: HttpMethod::Get,
-            path: "/v1/health".to_string(),
-            operation_id: "getHealth".to_string(),
-            tag: "system".to_string(),
-            summary: "Check service health and scanner version".to_string(),
-            description: "Returns service readiness and the deterministic scanner version. \
-                Does not require authentication and performs no disk or network I/O."
-                .to_string(),
-            authenticated: false,
-            internal: false,
-            path_params: Vec::new(),
-            request_schema: None,
-            response_status: 200,
-            response_schema: "HealthResponse".to_string(),
-        },
+    let catalog = vec![
         ApiRoute {
             method: HttpMethod::Post,
-            path: "/v1/scan".to_string(),
-            operation_id: "runScan".to_string(),
+            path: "/v1/scans".to_string(),
+            operation_id: "submitScan".to_string(),
             tag: "scans".to_string(),
-            summary: "Run a synchronous security scan".to_string(),
-            description: "Analyzes a bounded set of in-memory Rust/Soroban source files \
-                with the deterministic rule engine and returns a JSON report conforming \
-                to the stable report schema. Scanned code is never compiled or executed."
+            summary: "Submit an asynchronous scan job".to_string(),
+            description: "Accepts a bounded JSON scan submission (`source` and an optional \
+                plain `.rs` file name) and enqueues it in the job store. Returns HTTP 202 \
+                with the generated `job_id` and initial `queued` status. Oversized payloads \
+                return HTTP 413 and a full job store returns HTTP 503."
                 .to_string(),
             authenticated: true,
             internal: false,
             path_params: Vec::new(),
             request_schema: Some("ScanRequest".to_string()),
-            response_status: 200,
-            response_schema: "ScanReport".to_string(),
-        },
-        ApiRoute {
-            method: HttpMethod::Post,
-            path: "/v1/jobs".to_string(),
-            operation_id: "submitScanJob".to_string(),
-            tag: "jobs".to_string(),
-            summary: "Submit an asynchronous scan job".to_string(),
-            description: "Enqueues a bounded scan request in the job store and returns \
-                a job identifier and initial status (`queued`). Rejects new submissions \
-                with HTTP 503 when the bounded job store is at capacity."
-                .to_string(),
-            authenticated: true,
-            internal: false,
-            path_params: Vec::new(),
-            request_schema: Some("ScanJobRequest".to_string()),
             response_status: 202,
             response_schema: "ScanJobStatus".to_string(),
         },
         ApiRoute {
             method: HttpMethod::Get,
-            path: "/v1/jobs/{job_id}".to_string(),
+            path: "/v1/jobs/{id}".to_string(),
             operation_id: "getScanJob".to_string(),
             tag: "jobs".to_string(),
             summary: "Get scan job status".to_string(),
-            description: "Returns the current lifecycle status (`queued`, `running`, \
-                `done`, or `failed`) and timestamps for a submitted scan job. Expired \
-                or unknown jobs return HTTP 404."
-                .to_string(),
-            authenticated: true,
-            internal: false,
-            path_params: vec![RouteParam {
-                name: "job_id".to_string(),
-                description: "Bounded job identifier returned by `POST /v1/jobs`.".to_string(),
-                pattern: "^[a-z0-9-]{8,64}$".to_string(),
-            }],
-            request_schema: None,
-            response_status: 200,
-            response_schema: "ScanJobStatus".to_string(),
-        },
-        ApiRoute {
-            method: HttpMethod::Get,
-            path: "/v1/jobs/{job_id}/report".to_string(),
-            operation_id: "getScanJobReport".to_string(),
-            tag: "jobs".to_string(),
-            summary: "Fetch the report for a completed scan job".to_string(),
-            description: "Returns the deterministic JSON scan report once the job reaches \
-                the `done` state. Jobs that are still running, failed, or expired return \
+            description: "Returns HTTP 202 while the job is `queued` or `running`, then \
+                HTTP 200 once it is `completed` (with the full `report`) or `failed` \
+                (with a structured `error`). Unknown or expired job identifiers return \
                 a structured `ApiError`."
                 .to_string(),
             authenticated: true,
             internal: false,
             path_params: vec![RouteParam {
-                name: "job_id".to_string(),
-                description: "Bounded job identifier returned by `POST /v1/jobs`.".to_string(),
-                pattern: "^[a-z0-9-]{8,64}$".to_string(),
+                name: "id".to_string(),
+                description: "Job identifier returned by `POST /v1/scans`.".to_string(),
+                pattern: "^[A-Za-z0-9._-]{1,128}$".to_string(),
             }],
             request_schema: None,
             response_status: 200,
-            response_schema: "ScanReport".to_string(),
-        },
-        ApiRoute {
-            method: HttpMethod::Get,
-            path: "/v1/rules".to_string(),
-            operation_id: "listRules".to_string(),
-            tag: "rules".to_string(),
-            summary: "List available security rules".to_string(),
-            description: "Returns all registered security detectors ordered by rule ID, \
-                including default severity, confidence, and category."
-                .to_string(),
-            authenticated: true,
-            internal: false,
-            path_params: Vec::new(),
-            request_schema: None,
-            response_status: 200,
-            response_schema: "RuleListResponse".to_string(),
-        },
-        ApiRoute {
-            method: HttpMethod::Get,
-            path: "/v1/rules/{rule_id}".to_string(),
-            operation_id: "getRule".to_string(),
-            tag: "rules".to_string(),
-            summary: "Explain a security rule by ID".to_string(),
-            description: "Returns full rule metadata, description, remediation guidance, \
-                and reference URLs for a single detector (`SS-###`)."
-                .to_string(),
-            authenticated: true,
-            internal: false,
-            path_params: vec![RouteParam {
-                name: "rule_id".to_string(),
-                description: "Stable rule identifier (for example `SS-001`).".to_string(),
-                pattern: "^SS-[0-9]{3}$".to_string(),
-            }],
-            request_schema: None,
-            response_status: 200,
-            response_schema: "RuleDetail".to_string(),
+            response_schema: "ScanJobStatus".to_string(),
         },
         // Internal operator routes — must always be excluded from public OpenAPI output.
         ApiRoute {
@@ -272,7 +188,7 @@ pub fn implemented_routes() -> Vec<ApiRoute> {
             path_params: Vec::new(),
             request_schema: None,
             response_status: 200,
-            response_schema: "HealthResponse".to_string(),
+            response_schema: "ApiError".to_string(),
         },
         ApiRoute {
             method: HttpMethod::Get,
@@ -287,7 +203,7 @@ pub fn implemented_routes() -> Vec<ApiRoute> {
             path_params: Vec::new(),
             request_schema: None,
             response_status: 200,
-            response_schema: "HealthResponse".to_string(),
+            response_schema: "ApiError".to_string(),
         },
         ApiRoute {
             method: HttpMethod::Post,
@@ -301,9 +217,28 @@ pub fn implemented_routes() -> Vec<ApiRoute> {
             path_params: Vec::new(),
             request_schema: None,
             response_status: 200,
-            response_schema: "HealthResponse".to_string(),
+            response_schema: "ApiError".to_string(),
         },
-    ]
+    ];
+
+    let mut routes = Vec::new();
+    for served in crate::service::SERVED_ROUTES {
+        let route = catalog
+            .iter()
+            .find(|route| {
+                route.method.as_str().eq_ignore_ascii_case(served.method)
+                    && route.path == served.path
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing OpenAPI metadata for ScanApi route {} {}",
+                    served.method, served.path
+                )
+            });
+        routes.push(route.clone());
+    }
+    routes.extend(catalog.into_iter().filter(|route| route.internal));
+    routes
 }
 
 /// Returns only the public (non-internal) routes from [`implemented_routes`].
@@ -472,20 +407,12 @@ pub fn generate_openapi_from_routes(routes: &[ApiRoute]) -> Result<Value, ScanEr
         ],
         "tags": [
             {
-                "name": "system",
-                "description": "Liveness and version metadata."
-            },
-            {
                 "name": "scans",
-                "description": "Synchronous, bounded in-memory security analysis."
+                "description": "Asynchronous, bounded in-memory scan job submission."
             },
             {
                 "name": "jobs",
-                "description": "Asynchronous scan job submission, polling, and report retrieval."
-            },
-            {
-                "name": "rules",
-                "description": "Built-in security rule catalog and remediation details."
+                "description": "Asynchronous scan job status and report retrieval."
             }
         ],
         "paths": Value::Object(paths_obj),
@@ -679,7 +606,7 @@ fn build_components() -> Value {
                 }
             },
             "NotFound": {
-                "description": "The requested job or rule identifier does not exist or has expired.",
+                "description": "The requested job identifier does not exist or has expired.",
                 "content": {
                     "application/json": {
                         "schema": { "$ref": "#/components/schemas/ApiError" }
@@ -742,102 +669,21 @@ fn build_components() -> Value {
                 },
                 "additionalProperties": false
             },
-            "HealthResponse": {
-                "type": "object",
-                "description": "Service liveness and version status.",
-                "required": ["status", "tool", "version"],
-                "properties": {
-                    "status": {
-                        "type": "string",
-                        "enum": ["ok"]
-                    },
-                    "tool": {
-                        "type": "string",
-                        "const": TOOL_NAME
-                    },
-                    "version": {
-                        "type": "string",
-                        "description": "Semantic version of the running scanner."
-                    }
-                },
-                "additionalProperties": false
-            },
-            "SourceFileInput": {
-                "type": "object",
-                "description": "A single in-memory source file submitted for analysis.",
-                "required": ["path", "content"],
-                "properties": {
-                    "path": {
-                        "type": "string",
-                        "maxLength": 256,
-                        "description": "Root-relative file path using forward slashes (`src/lib.rs` or `Cargo.toml`). Must not contain `..` or leading slashes."
-                    },
-                    "content": {
-                        "type": "string",
-                        "maxLength": MAX_REQUEST_FILE_BYTES,
-                        "description": "UTF-8 source or manifest text."
-                    }
-                },
-                "additionalProperties": false
-            },
             "ScanRequest": {
                 "type": "object",
-                "description": "Bounded synchronous scan request payload.",
-                "required": ["files"],
+                "description": "Bounded scan submission payload accepted by `POST /v1/scans`.",
+                "required": ["source"],
                 "properties": {
-                    "files": {
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": MAX_REQUEST_FILES,
-                        "items": { "$ref": "#/components/schemas/SourceFileInput" }
-                    },
-                    "min_severity": {
+                    "source": {
                         "type": "string",
-                        "enum": ["info", "low", "medium", "high", "critical"]
+                        "maxLength": MAX_REQUEST_FILE_BYTES,
+                        "description": "UTF-8 Rust/Soroban source text to scan in memory; never compiled or executed."
                     },
-                    "min_confidence": {
+                    "file": {
                         "type": "string",
-                        "enum": ["low", "medium", "high"]
-                    },
-                    "mode": {
-                        "type": "string",
-                        "enum": ["soroban", "generic", "auto"]
-                    },
-                    "enabled_rules": {
-                        "type": "array",
-                        "maxItems": 64,
-                        "items": {
-                            "type": "string",
-                            "pattern": "^SS-[0-9]{3}$"
-                        }
-                    },
-                    "disabled_rules": {
-                        "type": "array",
-                        "maxItems": 64,
-                        "items": {
-                            "type": "string",
-                            "pattern": "^SS-[0-9]{3}$"
-                        }
-                    },
-                    "max_findings": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 10000
-                    }
-                },
-                "additionalProperties": false
-            },
-            "ScanJobRequest": {
-                "type": "object",
-                "description": "Bounded asynchronous scan job submission payload.",
-                "required": ["scan"],
-                "properties": {
-                    "scan": { "$ref": "#/components/schemas/ScanRequest" },
-                    "ttl_seconds": {
-                        "type": "integer",
-                        "minimum": 60,
-                        "maximum": 86400,
-                        "description": "Optional retention TTL in seconds for the completed job record (bounded by the server maximum)."
+                        "maxLength": 128,
+                        "default": "input.rs",
+                        "description": "Plain `.rs` file name without directories; defaults to `input.rs`."
                     }
                 },
                 "additionalProperties": false
@@ -845,27 +691,23 @@ fn build_components() -> Value {
             "ScanJobStatus": {
                 "type": "object",
                 "description": "Lifecycle state of an asynchronous scan job.",
-                "required": ["job_id", "status", "created_at", "expires_at"],
+                "required": ["job_id", "status"],
                 "properties": {
                     "job_id": {
                         "type": "string",
-                        "pattern": "^[a-z0-9-]{8,64}$"
+                        "pattern": "^[A-Za-z0-9._-]{1,128}$"
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["queued", "running", "done", "failed"]
+                        "enum": ["queued", "running", "completed", "failed"]
                     },
-                    "created_at": {
-                        "type": "string",
-                        "description": "UTC creation timestamp (`YYYY-MM-DDTHH:MM:SSZ`)."
-                    },
-                    "expires_at": {
-                        "type": "string",
-                        "description": "UTC expiration timestamp (`YYYY-MM-DDTHH:MM:SSZ`) after which the job is evicted."
+                    "report": {
+                        "$ref": "#/components/schemas/ScanReport",
+                        "description": "Deterministic scan report present when `status` is `completed`."
                     },
                     "error": {
-                        "type": ["string", "null"],
-                        "description": "Failure summary when `status` is `failed`."
+                        "$ref": "#/components/schemas/ApiError",
+                        "description": "Structured error present when `status` is `failed`."
                     }
                 },
                 "additionalProperties": false
@@ -967,52 +809,6 @@ fn build_components() -> Value {
                 },
                 "additionalProperties": true
             },
-            "RuleDetail": {
-                "type": "object",
-                "description": "Metadata and remediation guidance for a security detector.",
-                "required": [
-                    "id",
-                    "title",
-                    "description",
-                    "default_severity",
-                    "default_confidence",
-                    "category",
-                    "remediation",
-                    "references"
-                ],
-                "properties": {
-                    "id": { "type": "string", "pattern": "^SS-[0-9]{3}$" },
-                    "title": { "type": "string" },
-                    "description": { "type": "string" },
-                    "default_severity": {
-                        "type": "string",
-                        "enum": ["info", "low", "medium", "high", "critical"]
-                    },
-                    "default_confidence": {
-                        "type": "string",
-                        "enum": ["low", "medium", "high"]
-                    },
-                    "category": { "type": "string" },
-                    "remediation": { "type": "string" },
-                    "references": {
-                        "type": "array",
-                        "items": { "type": "string" }
-                    }
-                },
-                "additionalProperties": false
-            },
-            "RuleListResponse": {
-                "type": "object",
-                "description": "Catalog of registered security detectors.",
-                "required": ["rules"],
-                "properties": {
-                    "rules": {
-                        "type": "array",
-                        "items": { "$ref": "#/components/schemas/RuleDetail" }
-                    }
-                },
-                "additionalProperties": false
-            }
         }
     })
 }
@@ -1273,7 +1069,7 @@ mod tests {
 
         routes.push(ApiRoute {
             method: HttpMethod::Delete,
-            path: "/v1/jobs/{job_id}".to_string(),
+            path: "/v1/jobs/{id}".to_string(),
             operation_id: "cancelScanJob".to_string(),
             tag: "jobs".to_string(),
             summary: "Cancel a queued scan job".to_string(),
@@ -1281,9 +1077,9 @@ mod tests {
             authenticated: true,
             internal: false,
             path_params: vec![RouteParam {
-                name: "job_id".to_string(),
+                name: "id".to_string(),
                 description: "Job ID.".to_string(),
-                pattern: "^[a-z0-9-]{8,64}$".to_string(),
+                pattern: "^[A-Za-z0-9._-]{1,128}$".to_string(),
             }],
             request_schema: None,
             response_status: 200,
@@ -1303,9 +1099,9 @@ mod tests {
     fn validator_rejects_broken_schema_references_and_secrets() {
         let routes = implemented_routes();
         let mut doc = generate_openapi_from_routes(&routes).unwrap();
-        doc["paths"]["/v1/health"]["get"]["description"] =
+        doc["paths"]["/v1/scans"]["post"]["description"] =
             json!("leaked token ghp_1234567890abcdef");
-        doc["paths"]["/v1/health"]["get"]["responses"]["200"]["content"]["application/json"]
+        doc["paths"]["/v1/scans"]["post"]["responses"]["202"]["content"]["application/json"]
             ["schema"]["$ref"] = json!("#/components/schemas/DoesNotExist");
 
         let errors = validate_openapi(&doc, &routes).unwrap_err();

@@ -3060,9 +3060,12 @@ fn openapi_generates_and_checks_published_contract() {
     let doc: serde_json::Value =
         serde_json::from_str(&out.stdout).expect("openapi output must be valid JSON");
     assert_eq!(doc["openapi"], "3.1.0");
-    assert!(doc["paths"].get("/v1/health").is_some());
-    assert!(doc["paths"].get("/v1/scan").is_some());
-    assert!(doc["paths"].get("/v1/jobs").is_some());
+    assert!(doc["paths"].get("/v1/scans").is_some());
+    assert!(doc["paths"].get("/v1/jobs/{id}").is_some());
+    assert!(doc["paths"].get("/v1/health").is_none());
+    assert!(doc["paths"].get("/v1/scan").is_none());
+    assert!(doc["paths"].get("/v1/jobs").is_none());
+    assert!(doc["paths"].get("/v1/rules").is_none());
     assert!(doc["paths"].get("/internal/metrics").is_none());
 
     let published = repo_root().join("docs/integration/openapi.json");
