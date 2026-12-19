@@ -151,9 +151,9 @@ max_output_tokens = 1024
 | `ai.temperature` | float | `0.0` | Sampling temperature; must be finite and in `0.0..=1.0`. Out-of-range values are rejected during configuration loading. |
 | `ai.max_output_tokens` | integer | `1024` | Maximum provider output tokens; must be in `1..=8192`. Bounds latency and runaway cost. |
 | `ai.max_requests` | integer | `50` | Hard per-scan request budget. `0` disables assistant calls; exhaustion emits `AI-001` and continues without assistance. |
-| `ai.max_retries` | integer | `2` | Bounded retries per provider request. |
-| `ai.backoff_ms` | integer | `250` | Base exponential backoff delay. |
-| `ai.max_backoff_ms` | integer | `4000` | Maximum single backoff delay. |
+| `ai.max_retries` | integer | `2` | Retries per provider request (`0`–`10`). |
+| `ai.backoff_ms` | integer | `250` | Base exponential backoff delay in milliseconds (`0`–`60000`, and at most `max_backoff_ms`). |
+| `ai.max_backoff_ms` | integer | `4000` | Maximum single backoff delay in milliseconds (`0`–`60000`). |
 | `ai.failure_threshold` | integer | `3` | Consecutive provider failures before assistance is disabled for the rest of the run (`1`–`100`). The scan still completes and emits `AI-002`. |
 
 Unknown fields and category names are rejected. An unknown rule id in
