@@ -86,25 +86,30 @@ fn handle_connection(stream: &mut TcpStream, api: &ScanApi) -> std::io::Result<(
             serde_json::json!({"error":{"code":"invalid_request","message":"invalid or oversized HTTP request"}}).to_string(),
         ),
     };
-    let status_text = match response.0 {
+    write!(
+        stream,
+        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        response.0,
+        status_text(response.0),
+        response.1.len(),
+        response.1
+    )
+}
+
+fn status_text(status: u16) -> &'static str {
+    match status {
         200 => "OK",
         202 => "Accepted",
         400 => "Bad Request",
         401 => "Unauthorized",
         404 => "Not Found",
+        409 => "Conflict",
+        410 => "Gone",
         413 => "Payload Too Large",
         429 => "Too Many Requests",
         503 => "Service Unavailable",
         _ => "Internal Server Error",
-    };
-    write!(
-        stream,
-        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        response.0,
-        status_text,
-        response.1.len(),
-        response.1
-    )
+    }
 }
 
 fn read_request(stream: &mut TcpStream) -> Result<(String, String, Option<String>, Vec<u8>), u16> {
@@ -171,7 +176,81 @@ fn read_request(stream: &mut TcpStream) -> Result<(String, String, Option<String
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+
+    #[test]
+    fn status_lines_cover_all_adapter_status_codes() {
+        let cases = [
+            (200, "OK"),
+            (202, "Accepted"),
+            (400, "Bad Request"),
+            (401, "Unauthorized"),
+            (404, "Not Found"),
+            (409, "Conflict"),
+            (410, "Gone"),
+            (413, "Payload Too Large"),
+            (429, "Too Many Requests"),
+            (503, "Service Unavailable"),
+        ];
+        for (status, expected) in cases {
+            assert_eq!(status_text(status), expected, "status {status}");
+        }
+    }
+
+    #[test]
+    fn expired_job_returns_410_gone_with_json_error_body() {
+        let api = ScanApi::new(
+            ApiAuthConfig {
+                bearer_token: Some("test-token".to_string()),
+            },
+            JobLimits {
+                retention: Duration::ZERO,
+                ..JobLimits::default()
+            },
+        );
+        let body = r#"{"source":"pub fn fixture() {}","file":"fixture.rs"}"#;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                handle_connection(&mut stream, &api).unwrap();
+            }
+        });
+
+        let mut client = TcpStream::connect(address).unwrap();
+        write!(
+            client,
+            "POST /v1/scans HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .unwrap();
+        let mut accepted = String::new();
+        client.read_to_string(&mut accepted).unwrap();
+        drop(client);
+
+        let mut client = TcpStream::connect(address).unwrap();
+        write!(
+            client,
+            "GET /v1/jobs/job-1 HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer test-token\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        server.join().unwrap();
+
+        assert!(response.starts_with("HTTP/1.1 410 Gone\r\n"), "{response}");
+        let response_body = response.split_once("\r\n\r\n").unwrap().1;
+        let error: Value = serde_json::from_str(response_body).unwrap();
+        assert_eq!(error["error"]["code"], "job_expired");
+        assert!(error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("expired"));
+    }
 
     #[test]
     fn api_scans_a_fixture_and_returns_cli_json_report() {
