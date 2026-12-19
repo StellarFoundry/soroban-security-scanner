@@ -1111,7 +1111,7 @@ impl<'ast> Visit<'ast> for SinkVisitor<'_, '_> {
                         }
                     }
                 }
-                SinkKind::TransferAmount if name == "transfer" => {
+                SinkKind::TransferAmount if name == "transfer" || name == "transfer_from" => {
                     if let Some(amount) = node.args.last() {
                         if let Some(path) = self.flow_or_limit(amount) {
                             let index = node.args.len().saturating_sub(1);
@@ -1406,7 +1406,7 @@ fn file_contains_sink(file: &syn::File, kind: SinkKind) -> bool {
                     self.kind,
                     SinkKind::AuthSubject
                         if name == "require_auth" || name == "require_auth_for_args"
-                ) || matches!(self.kind, SinkKind::TransferAmount if name == "transfer")
+                ) || matches!(self.kind, SinkKind::TransferAmount if name == "transfer" || name == "transfer_from")
                     || matches!(self.kind, SinkKind::PrivilegedAddress if is_privileged_address_call(&name))
                 {
                     self.found = true;
@@ -1909,6 +1909,27 @@ mod tests {
             "#,
         );
         assert!(validated.is_empty());
+    }
+
+    #[test]
+    fn tracks_call_form_transfer_from_amount() {
+        let (_, amounts) = entry_flags(
+            r#"
+            use soroban_sdk::{contractimpl, token, Address, Env};
+
+            #[contractimpl]
+            impl C {
+                pub fn payout(env: Env, from: Address, to: Address, amount: i128) {
+                    transfer_from(&env, &from, &to, &amount);
+                }
+            }
+            "#,
+        );
+        assert_eq!(amounts.len(), 1);
+        assert_eq!(amounts[0].path.source_name(), Some("amount"));
+        assert_eq!(amounts[0].sink.name, "transfer_from");
+        assert_eq!(amounts[0].sink.kind, SinkKind::TransferAmount);
+        assert_eq!(amounts[0].sink.argument, Some(3));
     }
 
     #[test]
