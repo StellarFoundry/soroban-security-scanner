@@ -29,8 +29,9 @@ manifest = "packs/my-pack/pack.toml"
 
 `checksum` is the SHA-256 of the exact installed `pack.toml` bytes. Entries are
 sorted by name, so the lockfile is byte-identical regardless of install order.
-The lockfile is a valid [local registry](rule-pack-registry.md) index and is
-validated with `PackRegistry::load` after every write.
+The lockfile is a valid [local registry](rule-pack-registry.md) index. Updates
+validate a temporary copy with `PackRegistry::load` before atomically replacing
+the existing lockfile.
 
 Only `pack.toml` and an optional detached `pack.sig` are copied. Other files in
 the source directory are ignored; pack code is never executed.

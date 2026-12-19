@@ -193,6 +193,60 @@ fn install_copies_only_manifest_and_signature() {
 }
 
 #[test]
+fn update_with_oversized_signature_preserves_installed_pack() {
+    let source = pack_dir("alpha-pack", "0.1.0");
+    std::fs::write(source.join("pack.sig"), b"old-sig").unwrap();
+    let store = store_for("atomic-update");
+    cleanup(&store);
+    let store_arg = store.to_str().unwrap();
+
+    let installed = run(&[
+        "pack",
+        "--dir",
+        store_arg,
+        "install",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(installed.code, 0, "stderr: {}", installed.stderr);
+    let installed_dir = store.join("packs/alpha-pack");
+    let before_manifest = std::fs::read(installed_dir.join("pack.toml")).unwrap();
+    let before_lockfile = std::fs::read(store.join("registry.toml")).unwrap();
+
+    let updated_source = pack_dir("alpha-pack", "0.2.0");
+    std::fs::write(updated_source.join("pack.sig"), vec![b'x'; 16 * 1024 + 1]).unwrap();
+    let failed = run(&[
+        "pack",
+        "--dir",
+        store_arg,
+        "update",
+        updated_source.to_str().unwrap(),
+    ]);
+    assert_ne!(failed.code, 0);
+    assert!(failed.stderr.contains("exceeds"));
+    assert_eq!(
+        std::fs::read(installed_dir.join("pack.toml")).unwrap(),
+        before_manifest
+    );
+    assert_eq!(
+        std::fs::read(installed_dir.join("pack.sig")).unwrap(),
+        b"old-sig"
+    );
+    assert_eq!(
+        std::fs::read(store.join("registry.toml")).unwrap(),
+        before_lockfile
+    );
+
+    let listed = run(&["pack", "--dir", store_arg, "list"]);
+    assert_eq!(listed.code, 0, "stderr: {}", listed.stderr);
+    assert!(listed.stdout.contains("alpha-pack 0.1.0"));
+    assert!(!listed.stdout.contains("0.2.0"));
+
+    cleanup(&store);
+    cleanup(source.parent().unwrap());
+    cleanup(updated_source.parent().unwrap());
+}
+
+#[test]
 fn rejects_duplicate_and_invalid_manifests() {
     let source = pack_dir("alpha-pack", "0.1.0");
     let store = store_for("duplicate");
