@@ -466,6 +466,8 @@ Safety and limits:
 - Project globs may not start with `/` or contain `..`.
 - `PATH` must be a single directory. `--changed-files` cannot be combined with
   `--files-from`, and none of the flags work with `--stdin-filename`.
+  `--changed-since` cannot be combined with `--files-from`, `--changed-files`,
+  the project filters, or `--stdin-filename`.
 
 ### Bounding report size
 
@@ -940,7 +942,9 @@ medium/low/info findings do not fail a scan unless configured.
 - `--changed-since <REF>` runs a read-only `git diff --name-only --diff-filter=ACMR <REF> -- '*.rs'`
   and scans only those files. Paths are validated and must stay inside the scan
   root. If git is unavailable, pass `--changed-from-file <FILE>` (newline-separated
-  relative paths, `#` comments allowed).
+  relative paths, `#` comments allowed). `--changed-since` cannot be combined
+  with `--files-from`, `--changed-files`, `--include-project`,
+  `--exclude-project`, or `--stdin-filename`.
 - `--deadline-ms <MS>` sets an overall cooperative deadline. If it expires, the
   scan stops between rules, emits `SCAN-001`, and the report is explicitly
   labelled partial; do not treat a partial report as complete.

@@ -3053,6 +3053,63 @@ fn changed_since_scans_only_changed_rust_files() {
 }
 
 #[test]
+fn changed_since_conflicts_with_changed_files() {
+    let out = run(&[
+        "scan",
+        ".",
+        "--changed-since",
+        "HEAD",
+        "--changed-files",
+        "changed.txt",
+    ]);
+    assert_eq!(out.code, 2, "stderr: {}", out.stderr);
+    assert!(
+        out.stderr.contains("cannot be used with"),
+        "stderr: {}",
+        out.stderr
+    );
+}
+
+#[test]
+fn changed_since_conflicts_with_project_filters() {
+    for flag in ["--include-project", "--exclude-project"] {
+        let out = run(&["scan", ".", "--changed-since", "HEAD", flag, "contracts/*"]);
+        assert_eq!(out.code, 2, "{flag}: {}", out.stderr);
+        assert!(
+            out.stderr.contains("cannot be used with"),
+            "{flag}: {}",
+            out.stderr
+        );
+    }
+}
+
+#[test]
+fn changed_since_conflicts_with_stdin_filename() {
+    let out = run_with_stdin(
+        &[
+            "scan",
+            "--stdin-filename",
+            "src/lib.rs",
+            "--changed-since",
+            "definitely-not-a-ref",
+            "--quiet",
+        ],
+        "fn f() {}",
+    );
+    assert_eq!(out.code, 2, "stderr: {}", out.stderr);
+    assert!(
+        out.stderr.contains("cannot be used with"),
+        "stderr: {}",
+        out.stderr
+    );
+    assert!(
+        !out.stderr.contains("git"),
+        "stdin mode must not invoke git: {}",
+        out.stderr
+    );
+}
+
+#[test]
 fn openapi_generates_and_checks_published_contract() {
     let out = run(&["openapi"]);
     assert_eq!(out.code, 0, "stderr: {}", out.stderr);
