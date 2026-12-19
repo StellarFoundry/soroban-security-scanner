@@ -61,7 +61,12 @@ A finding fingerprint determines whether a later scan considers the finding
 | `path-independent` | rule id, evidence | Refactors rename or move files and you want findings to keep matching. |
 
 The default is byte-for-byte the historical fingerprint, so **existing baselines
-remain valid** until you deliberately change the strategy.
+remain valid** until you deliberately change the strategy. Non-default
+strategies include the strategy name in the hashed input and encode absent
+fields explicitly, so `rule-file-line-evidence` and
+`rule-file-line-column-evidence` never produce the same fingerprint when a
+column is unknown. Baselines created with a non-default strategy before this
+domain separation must be regenerated.
 
 > [!WARNING]
 > Changing the fingerprint strategy invalidates existing baselines: findings that
