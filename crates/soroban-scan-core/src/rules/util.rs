@@ -577,6 +577,40 @@ impl Facts {
     }
 }
 
+/// Evaluates a `concat!` invocation when every argument is a string literal
+/// (nested `concat!` calls are folded as well).
+fn eval_concat_macro(node: &syn::Macro) -> Option<String> {
+    use syn::parse::Parser;
+
+    let args = syn::punctuated::Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated
+        .parse2(node.tokens.clone())
+        .ok()?;
+    if args.is_empty() {
+        return None;
+    }
+    let mut value = String::new();
+    for arg in args {
+        match arg {
+            syn::Expr::Lit(expr) => match expr.lit {
+                syn::Lit::Str(literal) => value.push_str(&literal.value()),
+                _ => return None,
+            },
+            syn::Expr::Macro(expr)
+                if expr
+                    .mac
+                    .path
+                    .segments
+                    .last()
+                    .is_some_and(|segment| segment.ident == "concat") =>
+            {
+                value.push_str(&eval_concat_macro(&expr.mac)?);
+            }
+            _ => return None,
+        }
+    }
+    Some(value)
+}
+
 struct FactsVisitor<'a> {
     facts: Facts,
     imports: &'a ImportMap,
@@ -752,6 +786,16 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
                     line,
                     column,
                     origin: name.clone(),
+                });
+            }
+        }
+        if name == "concat" {
+            if let Some(value) = eval_concat_macro(node) {
+                self.facts.strings.push(StringFact {
+                    value,
+                    line,
+                    column,
+                    origin: "concat!".to_string(),
                 });
             }
         }
