@@ -75,12 +75,14 @@ pub struct AiConfig {
     /// is deliberately finite so a scan with thousands of findings cannot
     /// trigger thousands of requests.
     pub max_requests: Option<usize>,
-    /// Maximum retries for a single transient provider failure. Retries are
-    /// bounded; assistance never retries indefinitely.
+    /// Maximum retries for a single transient provider failure, in
+    /// `0..=10`. Retries are bounded; assistance never retries indefinitely.
     pub max_retries: usize,
-    /// Base exponential backoff delay in milliseconds.
+    /// Base exponential backoff delay in milliseconds, at most
+    /// `max_backoff_ms` and `60_000`.
     pub backoff_ms: u64,
-    /// Upper bound for a single backoff delay in milliseconds.
+    /// Upper bound for a single backoff delay in milliseconds, in
+    /// `0..=60_000`.
     pub max_backoff_ms: u64,
     /// Consecutive provider failures allowed before assistance is disabled for
     /// the remainder of the run. Defaults to three.
@@ -135,6 +137,30 @@ pub enum AiConfigError {
         /// Highest accepted value.
         max: usize,
     },
+    /// Retry budget exceeds the accepted finite bound.
+    #[error("ai.max_retries must be between 0 and {max} (got {value})")]
+    MaxRetries {
+        /// Rejected value.
+        value: usize,
+        /// Highest accepted value.
+        max: usize,
+    },
+    /// Base backoff exceeds the configured maximum backoff.
+    #[error("ai.backoff_ms ({backoff_ms}) must not exceed ai.max_backoff_ms ({max_backoff_ms})")]
+    BackoffExceedsMaximum {
+        /// Rejected base delay.
+        backoff_ms: u64,
+        /// Configured maximum delay.
+        max_backoff_ms: u64,
+    },
+    /// A backoff delay exceeds the accepted bound.
+    #[error("ai backoff delays must be between 0 and {max} ms (got {value})")]
+    BackoffOutOfRange {
+        /// Rejected value.
+        value: u64,
+        /// Highest accepted value.
+        max: u64,
+    },
 }
 
 impl AiConfig {
@@ -163,6 +189,30 @@ impl AiConfig {
                 max: MAX_FAILURE_THRESHOLD,
             });
         }
+        if self.max_retries > MAX_RETRIES {
+            return Err(AiConfigError::MaxRetries {
+                value: self.max_retries,
+                max: MAX_RETRIES,
+            });
+        }
+        if self.max_backoff_ms > MAX_BACKOFF_MS {
+            return Err(AiConfigError::BackoffOutOfRange {
+                value: self.max_backoff_ms,
+                max: MAX_BACKOFF_MS,
+            });
+        }
+        if self.backoff_ms > MAX_BACKOFF_MS {
+            return Err(AiConfigError::BackoffOutOfRange {
+                value: self.backoff_ms,
+                max: MAX_BACKOFF_MS,
+            });
+        }
+        if self.backoff_ms > self.max_backoff_ms {
+            return Err(AiConfigError::BackoffExceedsMaximum {
+                backoff_ms: self.backoff_ms,
+                max_backoff_ms: self.max_backoff_ms,
+            });
+        }
         Ok(())
     }
 }
@@ -175,6 +225,10 @@ pub const DEFAULT_MAX_RETRIES: usize = 2;
 pub const DEFAULT_BACKOFF_MS: u64 = 250;
 /// Default maximum backoff delay.
 pub const DEFAULT_MAX_BACKOFF_MS: u64 = 4_000;
+/// Highest accepted retry budget for one provider request.
+pub const MAX_RETRIES: usize = 10;
+/// Highest accepted backoff delay in milliseconds.
+pub const MAX_BACKOFF_MS: u64 = 60_000;
 /// Default number of consecutive provider failures before the circuit opens.
 pub const DEFAULT_FAILURE_THRESHOLD: usize = 3;
 /// Lowest accepted consecutive-failure threshold.
@@ -275,7 +329,7 @@ impl CallPolicy {
             used: 0,
             max_retries: config.max_retries,
             backoff: Duration::from_millis(config.backoff_ms),
-            max_backoff: Duration::from_millis(config.max_backoff_ms.max(config.backoff_ms)),
+            max_backoff: Duration::from_millis(config.max_backoff_ms),
             breaker: CircuitBreaker::new(config.failure_threshold),
         }
     }
@@ -1050,6 +1104,56 @@ mod tests {
             .unwrap_err();
             assert!(matches!(error, AiConfigError::FailureThreshold { .. }));
         }
+    }
+
+    #[test]
+    fn retries_and_backoff_are_validated() {
+        assert!(AiConfig {
+            max_retries: MAX_RETRIES,
+            ..AiConfig::default()
+        }
+        .validate()
+        .is_ok());
+        for value in [MAX_RETRIES + 1, usize::MAX] {
+            let error = AiConfig {
+                max_retries: value,
+                ..AiConfig::default()
+            }
+            .validate()
+            .unwrap_err();
+            assert!(matches!(error, AiConfigError::MaxRetries { .. }));
+        }
+        let inverted = AiConfig {
+            backoff_ms: 500,
+            max_backoff_ms: 250,
+            ..AiConfig::default()
+        };
+        assert!(matches!(
+            inverted.validate(),
+            Err(AiConfigError::BackoffExceedsMaximum { .. })
+        ));
+        for config in [
+            AiConfig {
+                backoff_ms: MAX_BACKOFF_MS + 1,
+                max_backoff_ms: MAX_BACKOFF_MS + 1,
+                ..AiConfig::default()
+            },
+            AiConfig {
+                max_backoff_ms: MAX_BACKOFF_MS + 1,
+                ..AiConfig::default()
+            },
+        ] {
+            assert!(matches!(
+                config.validate(),
+                Err(AiConfigError::BackoffOutOfRange { .. })
+            ));
+        }
+        let boundary = AiConfig {
+            backoff_ms: MAX_BACKOFF_MS,
+            max_backoff_ms: MAX_BACKOFF_MS,
+            ..AiConfig::default()
+        };
+        assert!(boundary.validate().is_ok());
     }
 
     #[test]
