@@ -187,8 +187,15 @@ fn target_matches(scope: &str, target: &str) -> bool {
     if scope == target {
         return true;
     }
-    let target_is_wasm = target.starts_with("wasm32");
     let compact: String = scope.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some(cfg) = compact
+        .strip_prefix("cfg(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        // Unknown or malformed expressions are kept rather than guessed away.
+        return eval_cfg(cfg, target).unwrap_or(true);
+    }
+    let target_is_wasm = target.starts_with("wasm32");
     if !compact.contains("wasm32") {
         return if compact.contains('(') {
             true
@@ -196,11 +203,133 @@ fn target_matches(scope: &str, target: &str) -> bool {
             compact == target
         };
     }
-    let negated = compact.contains("not(target_arch=\"wasm32\")");
-    if negated {
-        !target_is_wasm
+    target_is_wasm
+}
+
+fn eval_cfg(expr: &str, target: &str) -> Option<bool> {
+    let mut parser = CfgParser {
+        input: expr,
+        pos: 0,
+        target,
+    };
+    let value = parser.parse_expr().ok()?;
+    if parser.pos == parser.input.len() {
+        value
     } else {
-        target_is_wasm
+        None
+    }
+}
+
+fn combine_cfg(left: Option<bool>, right: Option<bool>, any: bool) -> Option<bool> {
+    match (left, right) {
+        (Some(true), _) | (_, Some(true)) if any => Some(true),
+        (Some(false), _) | (_, Some(false)) if !any => Some(false),
+        (Some(left), Some(right)) => Some(if any { left || right } else { left && right }),
+        _ => None,
+    }
+}
+
+fn eval_cfg_predicate(ident: &str, value: &str, target: &str) -> Option<bool> {
+    let parts: Vec<&str> = target.split('-').collect();
+    match ident {
+        "target_arch" => parts.first().map(|arch| *arch == value),
+        "target_vendor" => parts.get(1).map(|vendor| *vendor == value),
+        "target_os" => parts.get(2).map(|os| *os == value),
+        "target_env" => parts.get(3).map(|env| *env == value),
+        _ => None,
+    }
+}
+
+struct CfgParser<'a> {
+    input: &'a str,
+    pos: usize,
+    target: &'a str,
+}
+
+impl<'a> CfgParser<'a> {
+    fn remaining(&self) -> &'a str {
+        &self.input[self.pos..]
+    }
+
+    fn consume(&mut self, prefix: &str) -> bool {
+        if self.remaining().starts_with(prefix) {
+            self.pos += prefix.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn expect(&mut self, ch: char) -> Result<(), ()> {
+        if self.consume(&ch.to_string()) {
+            Ok(())
+        } else {
+            Err(())
+        }
+    }
+
+    fn parse_expr(&mut self) -> Result<Option<bool>, ()> {
+        if self.consume("any(") {
+            return self.parse_list(true);
+        }
+        if self.consume("all(") {
+            return self.parse_list(false);
+        }
+        if self.consume("not(") {
+            let value = self.parse_expr()?;
+            self.expect(')')?;
+            return Ok(value.map(|b| !b));
+        }
+        let ident = self.parse_ident()?;
+        if !self.consume("=") {
+            // Bare cfg such as `unix` or `test` is not a target property.
+            return Ok(None);
+        }
+        self.expect('"')?;
+        let start = self.pos;
+        while let Some(ch) = self.remaining().chars().next() {
+            if ch == '"' {
+                break;
+            }
+            self.pos += ch.len_utf8();
+        }
+        let value = &self.input[start..self.pos];
+        self.expect('"')?;
+        Ok(eval_cfg_predicate(&ident, value, self.target))
+    }
+
+    fn parse_ident(&mut self) -> Result<String, ()> {
+        let start = self.pos;
+        while let Some(ch) = self.remaining().chars().next() {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                self.pos += ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+        if self.pos == start {
+            return Err(());
+        }
+        Ok(self.input[start..self.pos].to_string())
+    }
+
+    fn parse_list(&mut self, any: bool) -> Result<Option<bool>, ()> {
+        let mut result = Some(!any);
+        if self.consume(")") {
+            return Ok(result);
+        }
+        loop {
+            let value = self.parse_expr()?;
+            result = combine_cfg(result, value, any);
+            if self.consume(",") {
+                if self.consume(")") {
+                    return Ok(result);
+                }
+                continue;
+            }
+            self.expect(')')?;
+            return Ok(result);
+        }
     }
 }
 
@@ -241,6 +370,39 @@ mod tests {
         assert!(target_matches(
             "cfg(feature = \"extra\")",
             "wasm32-unknown-unknown"
+        ));
+    }
+
+    #[test]
+    fn composite_cfg_expressions_are_evaluated() {
+        assert!(target_matches(
+            "cfg(any(target_arch = \"wasm32\", target_os = \"linux\"))",
+            "x86_64-unknown-linux-gnu"
+        ));
+        assert!(target_matches(
+            "cfg(not(any(target_arch = \"wasm32\", target_os = \"macos\")))",
+            "x86_64-unknown-linux-gnu"
+        ));
+        assert!(!target_matches(
+            "cfg(not(any(target_arch = \"wasm32\", target_os = \"linux\")))",
+            "x86_64-unknown-linux-gnu"
+        ));
+        assert!(target_matches(
+            "cfg(any(target_arch = \"wasm32\", target_os = \"linux\"))",
+            "wasm32-unknown-unknown"
+        ));
+        assert!(target_matches(
+            "cfg(all(target_arch = \"wasm32\", not(target_os = \"linux\")))",
+            "wasm32-unknown-unknown"
+        ));
+        assert!(!target_matches(
+            "cfg(all(target_arch = \"wasm32\", target_os = \"linux\"))",
+            "x86_64-unknown-linux-gnu"
+        ));
+        // Unknown predicates remain conservative.
+        assert!(target_matches(
+            "cfg(any(target_arch = \"wasm32\", feature = \"extra\"))",
+            "x86_64-unknown-linux-gnu"
         ));
     }
 }
