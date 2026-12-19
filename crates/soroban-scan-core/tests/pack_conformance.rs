@@ -11,8 +11,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ed25519_dalek::SigningKey;
 use soroban_scan_core::pack::{
-    ConformanceError, ConformanceRunner, KeyRing, KeyStatus, PackLoadError, PackLoader, PackSigner,
-    PackVerificationError, TrustedKey, VerificationPolicy, MAX_PACK_MANIFEST_SIZE,
+    ConformanceError, ConformanceRunner, KeyRing, KeyStatus, PackCapability, PackLoadError,
+    PackLoader, PackSigner, PackVerificationError, TrustedKey, VerificationPolicy,
+    MAX_PACK_MANIFEST_SIZE,
 };
 
 fn fixtures_root() -> PathBuf {
@@ -92,6 +93,65 @@ fn incompatible_scanner_version_pack_fails_clearly() {
         }
         other => panic!("expected IncompatibleScannerVersion, got: {other:?}"),
     }
+}
+
+#[test]
+fn scanner_newer_than_max_scanner_version_is_rejected() {
+    let (keyring, _) = setup_test_keyring();
+    let dir = temp_dir("max-version");
+    let manifest = include_str!("../../../fixtures/rule-packs/sample/pack.toml").replace(
+        "min_scanner_version = \"0.2.0\"",
+        "min_scanner_version = \"0.2.0\"\nmax_scanner_version = \"0.3.0\"",
+    );
+    std::fs::write(dir.join("pack.toml"), manifest).unwrap();
+
+    let err = PackLoader::load_dir_for_version(
+        &dir,
+        &keyring,
+        VerificationPolicy::AllowUnsigned,
+        "9.9.9",
+    )
+    .expect_err("pack with max_scanner_version 0.3.0 must not load on 9.9.9");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        matches!(
+            err,
+            PackLoadError::IncompatibleScannerVersionTooNew { ref max, ref current }
+                if max == "0.3.0" && current == "9.9.9"
+        ),
+        "expected IncompatibleScannerVersionTooNew, got: {err:?}"
+    );
+}
+
+#[test]
+fn scanner_missing_required_capability_is_rejected() {
+    let (keyring, _) = setup_test_keyring();
+    let dir = temp_dir("missing-capability");
+    let manifest = include_str!("../../../fixtures/rule-packs/sample/pack.toml").replace(
+        "capabilities = [\"rust_source_analysis\"]",
+        "capabilities = [\"cargo_manifest_analysis\"]",
+    );
+    std::fs::write(dir.join("pack.toml"), manifest).unwrap();
+
+    let err = PackLoader::load_dir_for_version_with_capabilities(
+        &dir,
+        &keyring,
+        VerificationPolicy::AllowUnsigned,
+        soroban_scan_core::VERSION,
+        &[PackCapability::RustSourceAnalysis],
+    )
+    .expect_err("pack requiring an unavailable capability must not load");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        matches!(
+            err,
+            PackLoadError::MissingCapability { ref capability }
+                if capability == "cargo_manifest_analysis"
+        ),
+        "expected MissingCapability, got: {err:?}"
+    );
 }
 
 #[test]

@@ -136,6 +136,8 @@ impl<'ast> Visit<'ast> for LoopAuthVisitor {
         self.visit_expr(&node.expr);
         self.branch_depth += 1;
         for arm in &node.arms {
+            // syn 3 stores match guards inside `Pat::Guard`.
+            self.visit_pat(&arm.pat);
             self.visit_expr(&arm.body);
         }
         self.branch_depth -= 1;
@@ -251,6 +253,30 @@ mod tests {
             Box::new(AuthorizationInLoop),
         );
         assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-041");
+        assert!(findings[0].evidence.contains("`for` loop"));
+        assert!(findings[0].evidence.contains("conditional"));
+    }
+
+    #[test]
+    fn flags_authorization_in_loop_match_guard() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn batch(env: Env, admin: Address, recipients: Vec<Address>) {
+                    for recipient in recipients.iter() {
+                        match recipient {
+                            _ if { admin.require_auth(); recipient != &admin } => {}
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            "#,
+            Box::new(AuthorizationInLoop),
+        );
+        assert_eq!(findings.len(), 1, "findings: {findings:#?}");
         assert_eq!(findings[0].rule_id, "SS-041");
         assert!(findings[0].evidence.contains("`for` loop"));
         assert!(findings[0].evidence.contains("conditional"));

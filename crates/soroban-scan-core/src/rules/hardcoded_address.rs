@@ -74,6 +74,31 @@ mod tests {
     }
 
     #[test]
+    fn flags_split_address_in_concat_macro() {
+        let addr = format!("G{}", "A".repeat(55));
+        let (head, tail) = addr.split_at(20);
+        let src = format!(
+            "#[contractimpl]\nimpl C {{ pub fn f() -> &'static str {{ concat!(\"{head}\", \"{tail}\") }} }}\n"
+        );
+        let findings = scan_rule(&src, Box::new(HardcodedAddress));
+        assert_eq!(findings.len(), 1, "findings: {findings:#?}");
+        assert_eq!(findings[0].rule_id, "SS-007");
+        assert_eq!(findings[0].line, 2);
+        assert!(findings[0].evidence.contains(&addr));
+    }
+
+    #[test]
+    fn ignores_other_macros_and_non_literal_concat_arguments() {
+        let addr = format!("G{}", "A".repeat(55));
+        let (head, tail) = addr.split_at(20);
+        let src = format!(
+            "#[contractimpl]\nimpl C {{\n    pub fn f(suffix: &str) -> String {{\n        let _ = suffix;\n        let _ = other_macro!(\"{head}{tail}\");\n        let _ = format!(\"hello {{}}\", suffix);\n        concat!(\"{head}\", suffix)\n    }}\n}}\n"
+        );
+        let findings = scan_rule(&src, Box::new(HardcodedAddress));
+        assert!(findings.is_empty(), "findings: {findings:#?}");
+    }
+
+    #[test]
     fn ignores_ordinary_strings() {
         let findings = scan_rule(
             "#[contractimpl]\nimpl C { pub fn f() -> &'static str { \"hello\" } }\n",
