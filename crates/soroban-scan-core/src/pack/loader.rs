@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::pack::manifest::PackManifest;
+use crate::pack::manifest::{PackCapability, PackManifest, PackManifestError};
 use crate::pack::signing::{
     DetachedSignature, KeyRing, PackVerificationError, PackVerifier, VerificationPolicy,
     VerificationResult,
@@ -24,6 +24,12 @@ pub const MAX_PACK_RULES: usize = 256;
 
 /// Maximum length of a pack name in bytes.
 pub const MAX_PACK_NAME_LEN: usize = 128;
+
+/// Capabilities natively provided by this scanner.
+pub const SCANNER_CAPABILITIES: &[PackCapability] = &[
+    PackCapability::RustSourceAnalysis,
+    PackCapability::CargoManifestAnalysis,
+];
 
 /// A validated, verified rule pack loaded from disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +72,14 @@ pub enum PackLoadError {
         "incompatible scanner version: pack requires >= {required}, current scanner is {current}"
     )]
     IncompatibleScannerVersion { required: String, current: String },
+
+    /// Pack supports only scanner versions up to a maximum older than the binary.
+    #[error("incompatible scanner version: pack supports <= {max}, current scanner is {current}")]
+    IncompatibleScannerVersionTooNew { max: String, current: String },
+
+    /// Pack requires a capability the running scanner does not provide.
+    #[error("incompatible pack: scanner does not provide required capability {capability}")]
+    MissingCapability { capability: String },
 }
 
 /// Safe, bounded loader for rule pack directories.
@@ -89,6 +103,24 @@ impl PackLoader {
         keyring: &KeyRing,
         policy: VerificationPolicy,
         scanner_version: &str,
+    ) -> Result<LoadedPack, PackLoadError> {
+        Self::load_dir_for_version_with_capabilities(
+            dir,
+            keyring,
+            policy,
+            scanner_version,
+            SCANNER_CAPABILITIES,
+        )
+    }
+
+    /// Like [`Self::load_dir_for_version`] with an explicit set of scanner
+    /// capabilities, so callers can evaluate a pack against a scanner profile.
+    pub fn load_dir_for_version_with_capabilities(
+        dir: &Path,
+        keyring: &KeyRing,
+        policy: VerificationPolicy,
+        scanner_version: &str,
+        available_capabilities: &[PackCapability],
     ) -> Result<LoadedPack, PackLoadError> {
         let dir_meta = std::fs::symlink_metadata(dir).map_err(|e| {
             PackLoadError::Io(format!(
@@ -140,7 +172,7 @@ impl PackLoader {
         let manifest = PackManifest::parse_str(manifest_text)
             .map_err(|e| PackLoadError::InvalidManifest(e.to_string()))?;
 
-        validate_manifest(&manifest, scanner_version)?;
+        validate_manifest_with_capabilities(&manifest, scanner_version, available_capabilities)?;
 
         Ok(LoadedPack {
             manifest,
@@ -175,10 +207,21 @@ fn read_regular_bounded(path: &Path, max_bytes: usize) -> Result<Vec<u8>, PackLo
     Ok(bytes)
 }
 
-/// Validates pack metadata, rule declarations, and scanner compatibility.
+/// Validates pack metadata, rule declarations, and scanner compatibility
+/// against this scanner's capabilities.
 pub fn validate_manifest(
     manifest: &PackManifest,
     scanner_version: &str,
+) -> Result<(), PackLoadError> {
+    validate_manifest_with_capabilities(manifest, scanner_version, SCANNER_CAPABILITIES)
+}
+
+/// Validates pack metadata, rule declarations, and compatibility against an
+/// explicit scanner version and capability set.
+pub fn validate_manifest_with_capabilities(
+    manifest: &PackManifest,
+    scanner_version: &str,
+    available_capabilities: &[PackCapability],
 ) -> Result<(), PackLoadError> {
     let name = manifest.pack.name.trim();
     if name.is_empty() || name.len() > MAX_PACK_NAME_LEN {
@@ -221,6 +264,36 @@ pub fn validate_manifest(
             required: required.clone(),
             current: scanner_version.to_string(),
         });
+    }
+
+    match manifest.check_compatibility(scanner_version, available_capabilities) {
+        Ok(()) => {}
+        Err(PackManifestError::Validation(message)) => {
+            if let Some(max) = &manifest.pack.max_scanner_version {
+                if let (Some(max_ver), Some(cur_ver)) =
+                    (parse_semver(max), parse_semver(scanner_version))
+                {
+                    if cur_ver > max_ver {
+                        return Err(PackLoadError::IncompatibleScannerVersionTooNew {
+                            max: max.clone(),
+                            current: scanner_version.to_string(),
+                        });
+                    }
+                }
+            }
+            if let Some(missing) = manifest
+                .pack
+                .capabilities
+                .iter()
+                .find(|capability| !available_capabilities.contains(capability))
+            {
+                return Err(PackLoadError::MissingCapability {
+                    capability: missing.as_str().to_string(),
+                });
+            }
+            return Err(PackLoadError::InvalidManifest(message));
+        }
+        Err(error) => return Err(PackLoadError::InvalidManifest(error.to_string())),
     }
 
     if manifest.rules.is_empty() {
