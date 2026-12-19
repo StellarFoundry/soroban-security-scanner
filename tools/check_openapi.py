@@ -17,13 +17,8 @@ OPENAPI_VERSION = "3.1.0"
 MAX_OPENAPI_BYTES = 256 * 1024
 
 EXPECTED_PUBLIC_ROUTES: tuple[tuple[str, str, str, int], ...] = (
-    ("get", "/v1/health", "getHealth", 200),
-    ("post", "/v1/scan", "runScan", 200),
-    ("post", "/v1/jobs", "submitScanJob", 202),
-    ("get", "/v1/jobs/{job_id}", "getScanJob", 200),
-    ("get", "/v1/jobs/{job_id}/report", "getScanJobReport", 200),
-    ("get", "/v1/rules", "listRules", 200),
-    ("get", "/v1/rules/{rule_id}", "getRule", 200),
+    ("post", "/v1/scans", "submitScan", 202),
+    ("get", "/v1/jobs/{id}", "getScanJob", 200),
 )
 
 FORBIDDEN_INTERNAL_PREFIXES: tuple[str, ...] = (

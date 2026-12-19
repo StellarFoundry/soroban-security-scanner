@@ -22,6 +22,30 @@ use super::rate_limit::{RateLimitConfig, RateLimitDecision, RateLimiter};
 /// Maximum accepted synthetic file name length.
 pub const MAX_FILE_NAME_BYTES: usize = 128;
 
+/// One HTTP route served by [`ScanApi`], as a method and path template.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServedRoute {
+    /// Uppercase HTTP method name.
+    pub method: &'static str,
+    /// Path template served by the adapter (for example `/v1/jobs/{id}`).
+    pub path: &'static str,
+}
+
+/// Canonical route table served by [`ScanApi`].
+///
+/// OpenAPI generation and contract tests consume this table so documented
+/// operations stay tied to the routes the adapter actually dispatches.
+pub const SERVED_ROUTES: &[ServedRoute] = &[
+    ServedRoute {
+        method: "POST",
+        path: "/v1/scans",
+    },
+    ServedRoute {
+        method: "GET",
+        path: "/v1/jobs/{id}",
+    },
+];
+
 /// One transport-independent request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiRequest {

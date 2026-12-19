@@ -17,13 +17,12 @@ response schema:
 
 | Method | Path | `operationId` | Auth | Summary |
 | ------ | ---- | ------------- | ---- | ------- |
-| `GET` | `/v1/health` | `getHealth` | No | Check service health and scanner version. |
-| `POST` | `/v1/scan` | `runScan` | Bearer | Run a synchronous, bounded security scan. |
-| `POST` | `/v1/jobs` | `submitScanJob` | Bearer | Submit an asynchronous scan job (`202 Accepted`). |
-| `GET` | `/v1/jobs/{job_id}` | `getScanJob` | Bearer | Poll scan job status (`queued`, `running`, `done`, `failed`). |
-| `GET` | `/v1/jobs/{job_id}/report` | `getScanJobReport` | Bearer | Fetch the report for a completed scan job. |
-| `GET` | `/v1/rules` | `listRules` | Bearer | List all registered security rules. |
-| `GET` | `/v1/rules/{rule_id}` | `getRule` | Bearer | Explain a security rule by ID (`SS-###`). |
+| `POST` | `/v1/scans` | `submitScan` | Bearer | Submit an asynchronous scan job (`202 Accepted`). |
+| `GET` | `/v1/jobs/{id}` | `getScanJob` | Bearer | Poll scan job status (`queued`, `running`, `completed`, `failed`). |
+
+The public routes are derived from `soroban_scan_core::service::SERVED_ROUTES`,
+the canonical route table served by `ScanApi`. A contract test dispatches every
+documented operation to `ScanApi` and fails if any returns `404 not_found`.
 
 ## Internal endpoint exclusion
 

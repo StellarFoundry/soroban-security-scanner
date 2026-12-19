@@ -38,14 +38,14 @@ class CheckOpenApiTests(unittest.TestCase):
 
     def test_rejects_route_drift(self):
         doc = copy.deepcopy(load_published())
-        del doc["paths"]["/v1/rules"]
+        del doc["paths"]["/v1/scans"]
         problems = check_openapi.validate(doc)
-        self.assertTrue(any("/v1/rules" in p for p in problems), problems)
+        self.assertTrue(any("/v1/scans" in p for p in problems), problems)
 
     def test_rejects_unresolved_ref_and_secrets(self):
         doc = copy.deepcopy(load_published())
         doc["info"]["description"] = "leaked token ghp_secret123"
-        doc["paths"]["/v1/health"]["get"]["responses"]["200"] = {
+        doc["paths"]["/v1/scans"]["post"]["responses"]["202"] = {
             "$ref": "#/components/responses/MissingResponse"
         }
         problems = check_openapi.validate(doc)

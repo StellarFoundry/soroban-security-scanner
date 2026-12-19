@@ -49,7 +49,7 @@
             }
           }
         },
-        "description": "The requested job or rule identifier does not exist or has expired."
+        "description": "The requested job identifier does not exist or has expired."
       },
       "PayloadTooLarge": {
         "content": {
@@ -224,152 +224,27 @@
         ],
         "type": "object"
       },
-      "HealthResponse": {
-        "additionalProperties": false,
-        "description": "Service liveness and version status.",
-        "properties": {
-          "status": {
-            "enum": [
-              "ok"
-            ],
-            "type": "string"
-          },
-          "tool": {
-            "const": "soroban-scan",
-            "type": "string"
-          },
-          "version": {
-            "description": "Semantic version of the running scanner.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "tool",
-          "version"
-        ],
-        "type": "object"
-      },
-      "RuleDetail": {
-        "additionalProperties": false,
-        "description": "Metadata and remediation guidance for a security detector.",
-        "properties": {
-          "category": {
-            "type": "string"
-          },
-          "default_confidence": {
-            "enum": [
-              "low",
-              "medium",
-              "high"
-            ],
-            "type": "string"
-          },
-          "default_severity": {
-            "enum": [
-              "info",
-              "low",
-              "medium",
-              "high",
-              "critical"
-            ],
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "id": {
-            "pattern": "^SS-[0-9]{3}$",
-            "type": "string"
-          },
-          "references": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "description",
-          "default_severity",
-          "default_confidence",
-          "category",
-          "remediation",
-          "references"
-        ],
-        "type": "object"
-      },
-      "RuleListResponse": {
-        "additionalProperties": false,
-        "description": "Catalog of registered security detectors.",
-        "properties": {
-          "rules": {
-            "items": {
-              "$ref": "#/components/schemas/RuleDetail"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "rules"
-        ],
-        "type": "object"
-      },
-      "ScanJobRequest": {
-        "additionalProperties": false,
-        "description": "Bounded asynchronous scan job submission payload.",
-        "properties": {
-          "scan": {
-            "$ref": "#/components/schemas/ScanRequest"
-          },
-          "ttl_seconds": {
-            "description": "Optional retention TTL in seconds for the completed job record (bounded by the server maximum).",
-            "maximum": 86400,
-            "minimum": 60,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "scan"
-        ],
-        "type": "object"
-      },
       "ScanJobStatus": {
         "additionalProperties": false,
         "description": "Lifecycle state of an asynchronous scan job.",
         "properties": {
-          "created_at": {
-            "description": "UTC creation timestamp (`YYYY-MM-DDTHH:MM:SSZ`).",
-            "type": "string"
-          },
           "error": {
-            "description": "Failure summary when `status` is `failed`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "expires_at": {
-            "description": "UTC expiration timestamp (`YYYY-MM-DDTHH:MM:SSZ`) after which the job is evicted.",
-            "type": "string"
+            "$ref": "#/components/schemas/ApiError",
+            "description": "Structured error present when `status` is `failed`."
           },
           "job_id": {
-            "pattern": "^[a-z0-9-]{8,64}$",
+            "pattern": "^[A-Za-z0-9._-]{1,128}$",
             "type": "string"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ScanReport",
+            "description": "Deterministic scan report present when `status` is `completed`."
           },
           "status": {
             "enum": [
               "queued",
               "running",
-              "done",
+              "completed",
               "failed"
             ],
             "type": "string"
@@ -377,9 +252,7 @@
         },
         "required": [
           "job_id",
-          "status",
-          "created_at",
-          "expires_at"
+          "status"
         ],
         "type": "object"
       },
@@ -429,87 +302,22 @@
       },
       "ScanRequest": {
         "additionalProperties": false,
-        "description": "Bounded synchronous scan request payload.",
+        "description": "Bounded scan submission payload accepted by `POST /v1/scans`.",
         "properties": {
-          "disabled_rules": {
-            "items": {
-              "pattern": "^SS-[0-9]{3}$",
-              "type": "string"
-            },
-            "maxItems": 64,
-            "type": "array"
-          },
-          "enabled_rules": {
-            "items": {
-              "pattern": "^SS-[0-9]{3}$",
-              "type": "string"
-            },
-            "maxItems": 64,
-            "type": "array"
-          },
-          "files": {
-            "items": {
-              "$ref": "#/components/schemas/SourceFileInput"
-            },
-            "maxItems": 64,
-            "minItems": 1,
-            "type": "array"
-          },
-          "max_findings": {
-            "maximum": 10000,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "min_confidence": {
-            "enum": [
-              "low",
-              "medium",
-              "high"
-            ],
+          "file": {
+            "default": "input.rs",
+            "description": "Plain `.rs` file name without directories; defaults to `input.rs`.",
+            "maxLength": 128,
             "type": "string"
           },
-          "min_severity": {
-            "enum": [
-              "info",
-              "low",
-              "medium",
-              "high",
-              "critical"
-            ],
-            "type": "string"
-          },
-          "mode": {
-            "enum": [
-              "soroban",
-              "generic",
-              "auto"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "files"
-        ],
-        "type": "object"
-      },
-      "SourceFileInput": {
-        "additionalProperties": false,
-        "description": "A single in-memory source file submitted for analysis.",
-        "properties": {
-          "content": {
-            "description": "UTF-8 source or manifest text.",
+          "source": {
+            "description": "UTF-8 Rust/Soroban source text to scan in memory; never compiled or executed.",
             "maxLength": 262144,
             "type": "string"
-          },
-          "path": {
-            "description": "Root-relative file path using forward slashes (`src/lib.rs` or `Cargo.toml`). Must not contain `..` or leading slashes.",
-            "maxLength": 256,
-            "type": "string"
           }
         },
         "required": [
-          "path",
-          "content"
+          "source"
         ],
         "type": "object"
       },
@@ -568,124 +376,18 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/v1/health": {
+    "/v1/jobs/{id}": {
       "get": {
-        "description": "Returns service readiness and the deterministic scanner version. Does not require authentication and performs no disk or network I/O.",
-        "operationId": "getHealth",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HealthResponse"
-                }
-              }
-            },
-            "description": "Successful response.",
-            "headers": {
-              "X-RateLimit-Limit": {
-                "$ref": "#/components/headers/X-RateLimit-Limit"
-              },
-              "X-RateLimit-Remaining": {
-                "$ref": "#/components/headers/X-RateLimit-Remaining"
-              },
-              "X-RateLimit-Reset": {
-                "$ref": "#/components/headers/X-RateLimit-Reset"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "security": [],
-        "summary": "Check service health and scanner version",
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/v1/jobs": {
-      "post": {
-        "description": "Enqueues a bounded scan request in the job store and returns a job identifier and initial status (`queued`). Rejects new submissions with HTTP 503 when the bounded job store is at capacity.",
-        "operationId": "submitScanJob",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScanJobRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanJobStatus"
-                }
-              }
-            },
-            "description": "Scan job accepted and queued.",
-            "headers": {
-              "X-RateLimit-Limit": {
-                "$ref": "#/components/headers/X-RateLimit-Limit"
-              },
-              "X-RateLimit-Remaining": {
-                "$ref": "#/components/headers/X-RateLimit-Remaining"
-              },
-              "X-RateLimit-Reset": {
-                "$ref": "#/components/headers/X-RateLimit-Reset"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Submit an asynchronous scan job",
-        "tags": [
-          "jobs"
-        ]
-      }
-    },
-    "/v1/jobs/{job_id}": {
-      "get": {
-        "description": "Returns the current lifecycle status (`queued`, `running`, `done`, or `failed`) and timestamps for a submitted scan job. Expired or unknown jobs return HTTP 404.",
+        "description": "Returns HTTP 202 while the job is `queued` or `running`, then HTTP 200 once it is `completed` (with the full `report`) or `failed` (with a structured `error`). Unknown or expired job identifiers return a structured `ApiError`.",
         "operationId": "getScanJob",
         "parameters": [
           {
-            "description": "Bounded job identifier returned by `POST /v1/jobs`.",
+            "description": "Job identifier returned by `POST /v1/scans`.",
             "in": "path",
-            "name": "job_id",
+            "name": "id",
             "required": true,
             "schema": {
-              "pattern": "^[a-z0-9-]{8,64}$",
+              "pattern": "^[A-Za-z0-9._-]{1,128}$",
               "type": "string"
             }
           }
@@ -739,190 +441,10 @@
         ]
       }
     },
-    "/v1/jobs/{job_id}/report": {
-      "get": {
-        "description": "Returns the deterministic JSON scan report once the job reaches the `done` state. Jobs that are still running, failed, or expired return a structured `ApiError`.",
-        "operationId": "getScanJobReport",
-        "parameters": [
-          {
-            "description": "Bounded job identifier returned by `POST /v1/jobs`.",
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "pattern": "^[a-z0-9-]{8,64}$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanReport"
-                }
-              }
-            },
-            "description": "Successful response.",
-            "headers": {
-              "X-RateLimit-Limit": {
-                "$ref": "#/components/headers/X-RateLimit-Limit"
-              },
-              "X-RateLimit-Remaining": {
-                "$ref": "#/components/headers/X-RateLimit-Remaining"
-              },
-              "X-RateLimit-Reset": {
-                "$ref": "#/components/headers/X-RateLimit-Reset"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Fetch the report for a completed scan job",
-        "tags": [
-          "jobs"
-        ]
-      }
-    },
-    "/v1/rules": {
-      "get": {
-        "description": "Returns all registered security detectors ordered by rule ID, including default severity, confidence, and category.",
-        "operationId": "listRules",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RuleListResponse"
-                }
-              }
-            },
-            "description": "Successful response.",
-            "headers": {
-              "X-RateLimit-Limit": {
-                "$ref": "#/components/headers/X-RateLimit-Limit"
-              },
-              "X-RateLimit-Remaining": {
-                "$ref": "#/components/headers/X-RateLimit-Remaining"
-              },
-              "X-RateLimit-Reset": {
-                "$ref": "#/components/headers/X-RateLimit-Reset"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "List available security rules",
-        "tags": [
-          "rules"
-        ]
-      }
-    },
-    "/v1/rules/{rule_id}": {
-      "get": {
-        "description": "Returns full rule metadata, description, remediation guidance, and reference URLs for a single detector (`SS-###`).",
-        "operationId": "getRule",
-        "parameters": [
-          {
-            "description": "Stable rule identifier (for example `SS-001`).",
-            "in": "path",
-            "name": "rule_id",
-            "required": true,
-            "schema": {
-              "pattern": "^SS-[0-9]{3}$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RuleDetail"
-                }
-              }
-            },
-            "description": "Successful response.",
-            "headers": {
-              "X-RateLimit-Limit": {
-                "$ref": "#/components/headers/X-RateLimit-Limit"
-              },
-              "X-RateLimit-Remaining": {
-                "$ref": "#/components/headers/X-RateLimit-Remaining"
-              },
-              "X-RateLimit-Reset": {
-                "$ref": "#/components/headers/X-RateLimit-Reset"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Explain a security rule by ID",
-        "tags": [
-          "rules"
-        ]
-      }
-    },
-    "/v1/scan": {
+    "/v1/scans": {
       "post": {
-        "description": "Analyzes a bounded set of in-memory Rust/Soroban source files with the deterministic rule engine and returns a JSON report conforming to the stable report schema. Scanned code is never compiled or executed.",
-        "operationId": "runScan",
+        "description": "Accepts a bounded JSON scan submission (`source` and an optional plain `.rs` file name) and enqueues it in the job store. Returns HTTP 202 with the generated `job_id` and initial `queued` status. Oversized payloads return HTTP 413 and a full job store returns HTTP 503.",
+        "operationId": "submitScan",
         "requestBody": {
           "content": {
             "application/json": {
@@ -934,15 +456,15 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ScanReport"
+                  "$ref": "#/components/schemas/ScanJobStatus"
                 }
               }
             },
-            "description": "Successful response.",
+            "description": "Scan job accepted and queued.",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -976,7 +498,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Run a synchronous security scan",
+        "summary": "Submit an asynchronous scan job",
         "tags": [
           "scans"
         ]
@@ -991,20 +513,12 @@
   ],
   "tags": [
     {
-      "description": "Liveness and version metadata.",
-      "name": "system"
-    },
-    {
-      "description": "Synchronous, bounded in-memory security analysis.",
+      "description": "Asynchronous, bounded in-memory scan job submission.",
       "name": "scans"
     },
     {
-      "description": "Asynchronous scan job submission, polling, and report retrieval.",
+      "description": "Asynchronous scan job status and report retrieval.",
       "name": "jobs"
-    },
-    {
-      "description": "Built-in security rule catalog and remediation details.",
-      "name": "rules"
     }
   ]
 }

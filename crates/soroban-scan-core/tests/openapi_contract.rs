@@ -10,14 +10,19 @@
 //! UPDATE_SNAPSHOTS=1 cargo test -p soroban-scan-core --test openapi_contract
 //! ```
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
+use soroban_scan_core::api_auth::ApiAuthConfig;
 use soroban_scan_core::openapi::{
     generate_openapi_from_routes, implemented_routes, is_internal_path, public_routes,
     render_openapi_json, validate_openapi,
 };
+use soroban_scan_core::service::{ApiRequest, JobLimits, ScanApi, SERVED_ROUTES};
+
+const TOKEN: &str = "openapi-contract-token";
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -96,6 +101,68 @@ fn openapi_document_validates_and_matches_public_routes() {
             "internal path {key} must not appear in OpenAPI paths"
         );
     }
+}
+
+#[test]
+fn documented_operations_are_served_by_scan_api() {
+    let doc = generate_openapi_from_routes(&implemented_routes())
+        .expect("OpenAPI generation must succeed");
+    let paths = doc["paths"].as_object().expect("paths must be an object");
+    let api = ScanApi::new(
+        ApiAuthConfig {
+            bearer_token: Some(TOKEN.to_string()),
+        },
+        JobLimits::default(),
+    );
+
+    let mut documented = BTreeSet::new();
+    let mut dispatched = 0;
+
+    for (path_template, path_item) in paths {
+        let path_item = path_item.as_object().expect("path item must be an object");
+        for method in ["get", "post", "put", "delete"] {
+            let Some(operation) = path_item.get(method) else {
+                continue;
+            };
+            documented.insert((method.to_string(), path_template.clone()));
+
+            let mut path = path_template.clone();
+            if let Some(params) = operation["parameters"].as_array() {
+                for param in params {
+                    let name = param["name"].as_str().expect("path parameter name");
+                    path = path.replace(&format!("{{{name}}}"), "job-1");
+                }
+            }
+
+            let body = if method == "post" || method == "put" {
+                json!({ "source": "pub fn f() {}", "file": "lib.rs" }).to_string()
+            } else {
+                String::new()
+            };
+            let request = ApiRequest::new(method.to_uppercase(), path, body)
+                .with_authorization(format!("Bearer {TOKEN}"));
+            let response = api.handle(&request);
+            let parsed: Value =
+                serde_json::from_str(&response.body).expect("response body must be JSON");
+            assert!(
+                !(response.status == 404 && parsed["error"]["code"] == "not_found"),
+                "documented operation {} {} returned 404 not_found",
+                method.to_uppercase(),
+                path_template
+            );
+            dispatched += 1;
+        }
+    }
+
+    assert!(dispatched > 0, "OpenAPI document must document operations");
+    let served: BTreeSet<(String, String)> = SERVED_ROUTES
+        .iter()
+        .map(|route| (route.method.to_ascii_lowercase(), route.path.to_string()))
+        .collect();
+    assert_eq!(
+        documented, served,
+        "documented operations must match ScanApi's served route table"
+    );
 }
 
 #[test]
