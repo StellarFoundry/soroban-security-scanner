@@ -1134,21 +1134,17 @@ fn is_rule_id(value: &str) -> bool {
     digits.len() == 3 && digits.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// Avoids offering a second directive for a rule that is already suppressed.
-fn has_suppression(text: &str, rule_id: &str) -> bool {
-    text.lines().any(|line| {
-        let lower = line.to_ascii_lowercase();
-        if !lower.contains("soroban-scan:") {
-            return false;
-        }
-        let Some(start) = lower.find("ignore") else {
-            return false;
-        };
-        let mut targets = lower[start + "ignore".len()..]
-            .split(|character: char| character.is_whitespace() || character == ',');
-        let rule_id = rule_id.to_ascii_lowercase();
-        targets.any(|word| word == rule_id.as_str() || word == "all")
-    })
+/// True when a directive attached to `line` (1-based) already suppresses `rule_id`.
+///
+/// Uses the core suppression parser so string literals, comments, item spans,
+/// and anchoring rules match what the scanner itself applies.
+fn has_suppression(text: &str, line: usize, rule_id: &str) -> bool {
+    let name = "document.rs";
+    let parsed = source::parse_source(Path::new(name), Path::new("."), text);
+    parsed
+        .suppressions
+        .iter()
+        .any(|suppression| suppression.applies_to(name, line, rule_id))
 }
 
 /// Builds the directive text for an insertion at the start of `line`.
@@ -1188,7 +1184,7 @@ fn code_actions(uri: &str, text: &str, params: &Value) -> Value {
         let Some(rule_id) = diagnostic["code"].as_str() else {
             continue;
         };
-        if !is_rule_id(rule_id) || has_suppression(text, rule_id) {
+        if !is_rule_id(rule_id) {
             continue;
         }
         let Some(line) = diagnostic["range"]["start"]["line"]
@@ -1197,6 +1193,9 @@ fn code_actions(uri: &str, text: &str, params: &Value) -> Value {
         else {
             continue;
         };
+        if has_suppression(text, line + 1, rule_id) {
+            continue;
+        }
         let Some(new_text) = suppression_edit_text(text, line, rule_id) else {
             continue;
         };
@@ -1485,5 +1484,38 @@ impl Vault {
 
         let all = "// soroban-scan: ignore all -- generated file\npub fn set() {}\n";
         assert_eq!(code_actions("file:///vault.rs", all, &params), json!([]));
+    }
+
+    #[test]
+    fn code_action_only_skips_the_suppressed_finding() {
+        let text = "// soroban-scan: ignore SS-001 -- reviewed\npub fn a() {}\npub fn b() {}\n";
+        let params = action_params(vec![
+            diagnostic(1, SOURCE, "SS-001"),
+            diagnostic(2, SOURCE, "SS-001"),
+        ]);
+        let actions = code_actions("file:///vault.rs", text, &params);
+        let actions = actions.as_array().expect("code actions");
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0]["diagnostics"][0]["range"]["start"]["line"], 2);
+
+        let other_rule = "// soroban-scan: ignore SS-002 -- reviewed\npub fn a() {}\n";
+        let params = action_params(vec![diagnostic(1, SOURCE, "SS-001")]);
+        assert_eq!(
+            code_actions("file:///vault.rs", other_rule, &params)
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+
+        let distant =
+            "pub fn a() {}\n\n\n\n\n// soroban-scan: ignore SS-001 -- other\npub fn b() {}\n";
+        assert_eq!(
+            code_actions("file:///vault.rs", distant, &params)
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }
