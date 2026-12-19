@@ -53,9 +53,14 @@ impl MapKeyType {
         }
     }
 
-    /// True when the key type could not be classified.
+    /// True when the key type, or any element of a tuple key, could not be
+    /// classified.
     pub fn is_unknown(&self) -> bool {
-        matches!(self, MapKeyType::Unknown)
+        match self {
+            MapKeyType::Unknown => true,
+            MapKeyType::Tuple(elements) => elements.iter().any(MapKeyType::is_unknown),
+            MapKeyType::Symbol | MapKeyType::Address => false,
+        }
     }
 }
 
@@ -375,6 +380,35 @@ mod tests {
         let access = found.first().expect("map access");
         assert!(access.key_type.is_unknown());
         assert_eq!(access.key_type.label(), "unknown");
+    }
+
+    #[test]
+    fn tuple_keys_propagate_unknown_elements() {
+        assert!(MapKeyType::Unknown.is_unknown());
+        assert!(MapKeyType::Tuple(vec![MapKeyType::Symbol, MapKeyType::Unknown]).is_unknown());
+        assert!(MapKeyType::Tuple(vec![
+            MapKeyType::Symbol,
+            MapKeyType::Tuple(vec![MapKeyType::Address, MapKeyType::Unknown]),
+        ])
+        .is_unknown());
+        assert!(!MapKeyType::Tuple(vec![MapKeyType::Symbol, MapKeyType::Address]).is_unknown());
+        assert!(!MapKeyType::Symbol.is_unknown());
+        assert!(!MapKeyType::Address.is_unknown());
+
+        let found = accesses(
+            r#"
+            fn f(env: Env) {
+                let map: Map<(Symbol, CustomKey), u64> = env.storage().instance().get::<_, Map<(Symbol, CustomKey), u64>>(&K).unwrap();
+                let _ = map;
+            }
+            "#,
+        );
+        let access = found.first().expect("map access");
+        assert_eq!(
+            access.key_type,
+            MapKeyType::Tuple(vec![MapKeyType::Symbol, MapKeyType::Unknown])
+        );
+        assert!(access.key_type.is_unknown());
     }
 
     #[test]

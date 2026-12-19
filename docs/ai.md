@@ -112,9 +112,9 @@ thousands of provider requests:
 ```toml
 [ai]
 max_requests = 50   # hard per-scan budget; 0 disables calls
-max_retries = 2     # bounded retries per request
-backoff_ms = 250    # base exponential backoff
-max_backoff_ms = 4000
+max_retries = 2     # bounded retries per request (0-10)
+backoff_ms = 250    # base exponential backoff (<= max_backoff_ms, <= 60000)
+max_backoff_ms = 4000  # <= 60000
 failure_threshold = 3  # consecutive failures before assistance is disabled
 ```
 
