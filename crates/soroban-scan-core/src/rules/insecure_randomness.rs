@@ -96,12 +96,17 @@ impl Rule for InsecureRandomness {
 
                 let mut selecting: Vec<SelectingExpression<'_>> = Vec::new();
                 selecting.extend(facts.comparisons.iter().filter_map(|fact| {
-                    mentions_ledger(&fact.text).then_some(SelectingExpression {
-                        line: fact.line,
-                        column: fact.column,
-                        kind: "comparison",
-                        text: &fact.text,
-                    })
+                    // Deadline expiry checks are documented false positives and
+                    // must not be attributed just because another ledger use is
+                    // present in the same function.
+                    (mentions_ledger(&fact.text) && !looks_like_deadline(&fact.text)).then_some(
+                        SelectingExpression {
+                            line: fact.line,
+                            column: fact.column,
+                            kind: "comparison",
+                            text: &fact.text,
+                        },
+                    )
                 }));
                 selecting.extend(facts.modulo.iter().filter_map(|fact| {
                     mentions_ledger(&fact.text).then_some(SelectingExpression {
@@ -120,16 +125,6 @@ impl Rule for InsecureRandomness {
                     })
                 }));
                 selecting.sort_by_key(|expression| (expression.line, expression.column));
-
-                // A timestamp used only for an expiry check against a stored
-                // deadline is not randomness.
-                if !selecting.is_empty()
-                    && selecting.iter().all(|expression| {
-                        expression.kind == "comparison" && looks_like_deadline(expression.text)
-                    })
-                {
-                    continue;
-                }
 
                 for access in accesses {
                     let Some(expression) = selecting
@@ -213,6 +208,33 @@ mod tests {
             Box::new(InsecureRandomness),
         );
         assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn deadline_comparison_is_excluded_alongside_unrelated_ledger_arithmetic() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Auction {
+                pub fn close(env: Env) {
+                    let deadline: u64 = env
+                        .storage()
+                        .persistent()
+                        .get(&DataKey::Deadline)
+                        .unwrap();
+                    if env.ledger().timestamp() > deadline {
+                        env.storage().persistent().set(&DataKey::Closed, &true);
+                    }
+                    let _next = env.ledger().sequence() + 1;
+                }
+            }
+            "#,
+            Box::new(InsecureRandomness),
+        );
+        assert_eq!(findings.len(), 1, "got: {findings:#?}");
+        assert!(findings[0].evidence.contains("sequence"));
+        assert!(findings[0].evidence.contains("arithmetic"));
+        assert!(!findings[0].evidence.contains("timestamp"));
     }
 
     #[test]

@@ -7,7 +7,7 @@ use crate::finding::Finding;
 use crate::rule::{Rule, RuleMetadata};
 use crate::severity::Severity;
 
-use super::util::{contract_entry_functions, location_for};
+use super::util::{contract_entry_functions, location_for, CallFact, Facts};
 
 const GROWTH_METHODS: &[&str] = &["push", "push_back", "push_front"];
 
@@ -51,7 +51,7 @@ impl Rule for UnboundedVecGrowth {
                     continue;
                 }
                 let facts = ctx.facts_for_function(source, &func);
-                if facts.storage_mutations().is_empty() || has_length_guard(&facts) {
+                if facts.storage_mutations().is_empty() {
                     continue;
                 }
                 let reads_storage = facts.method_calls.iter().any(|call| {
@@ -64,6 +64,7 @@ impl Rule for UnboundedVecGrowth {
                     .method_calls
                     .iter()
                     .filter(|call| GROWTH_METHODS.contains(&call.name.as_str()))
+                    .filter(|growth| !has_length_guard_before(&facts, growth))
                 {
                     let location = location_for(ctx, source, growth.line, growth.column);
                     let evidence = format!(
@@ -77,12 +78,32 @@ impl Rule for UnboundedVecGrowth {
     }
 }
 
-fn has_length_guard(facts: &super::util::Facts) -> bool {
-    facts.method_calls.iter().any(|call| call.name == "len")
-        || facts
-            .comparisons
-            .iter()
-            .any(|comparison| comparison.text.contains("len()"))
+/// True when an ordered comparison of this collection's `len()` appears before
+/// the growth call. Bare `.len()` calls, equality checks, and other receivers
+/// do not cap the collection.
+fn has_length_guard_before(facts: &Facts, growth: &CallFact) -> bool {
+    let receiver: String = growth
+        .context
+        .rsplit("::")
+        .next()
+        .unwrap_or(&growth.context)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if receiver.is_empty() {
+        return false;
+    }
+    let needle = format!("{receiver}.len()");
+    facts.comparisons.iter().any(|comparison| {
+        matches!(comparison.op.as_str(), "<" | "<=" | ">" | ">=")
+            && (comparison.line, comparison.column) < (growth.line, growth.column)
+            && comparison
+                .text
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+                .contains(&needle)
+    })
 }
 
 #[cfg(test)]
@@ -155,5 +176,128 @@ mod tests {
             Box::new(UnboundedVecGrowth),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn unused_len_call_does_not_suppress_finding() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn add(env: Env, item: u32) {
+                    let mut items: Vec<u32> = env
+                        .storage()
+                        .persistent()
+                        .get(&DataKey::Items)
+                        .unwrap_or(Vec::new(&env));
+                    let _ = items.len();
+                    items.push_back(item);
+                    env.storage().persistent().set(&DataKey::Items, &items);
+                }
+            }
+            "#,
+            Box::new(UnboundedVecGrowth),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-012");
+    }
+
+    #[test]
+    fn unrelated_receiver_length_comparison_does_not_suppress_finding() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn add(env: Env, item: u32, label: String) {
+                    let mut items: Vec<u32> = env
+                        .storage()
+                        .persistent()
+                        .get(&DataKey::Items)
+                        .unwrap_or(Vec::new(&env));
+                    if label.len() >= 100 {
+                        panic!("label too long");
+                    }
+                    items.push_back(item);
+                    env.storage().persistent().set(&DataKey::Items, &items);
+                }
+            }
+            "#,
+            Box::new(UnboundedVecGrowth),
+        );
+        assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn equality_length_check_does_not_suppress_finding() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn add(env: Env, item: u32) {
+                    let mut items: Vec<u32> = env
+                        .storage()
+                        .persistent()
+                        .get(&DataKey::Items)
+                        .unwrap_or(Vec::new(&env));
+                    if items.len() == 0 {
+                        panic!("empty");
+                    }
+                    items.push_back(item);
+                    env.storage().persistent().set(&DataKey::Items, &items);
+                }
+            }
+            "#,
+            Box::new(UnboundedVecGrowth),
+        );
+        assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn length_guard_after_growth_does_not_suppress_finding() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn add(env: Env, item: u32) {
+                    let mut items: Vec<u32> = env
+                        .storage()
+                        .persistent()
+                        .get(&DataKey::Items)
+                        .unwrap_or(Vec::new(&env));
+                    items.push_back(item);
+                    if items.len() >= 100 {
+                        panic!("cap reached");
+                    }
+                    env.storage().persistent().set(&DataKey::Items, &items);
+                }
+            }
+            "#,
+            Box::new(UnboundedVecGrowth),
+        );
+        assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn accepts_in_branch_length_cap_before_growth() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn add(env: Env, item: u32) {
+                    let mut items: Vec<u32> = env
+                        .storage()
+                        .persistent()
+                        .get(&DataKey::Items)
+                        .unwrap_or(Vec::new(&env));
+                    if items.len() < 100 {
+                        items.push_back(item);
+                    }
+                    env.storage().persistent().set(&DataKey::Items, &items);
+                }
+            }
+            "#,
+            Box::new(UnboundedVecGrowth),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
     }
 }
