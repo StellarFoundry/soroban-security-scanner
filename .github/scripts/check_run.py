@@ -224,7 +224,16 @@ def build_payload(
         raise ValueError("report is missing a findings array")
 
     selected = findings[:max_annotations]
-    annotations = [annotation_for(finding) for finding in selected]
+    annotations = []
+    for finding in selected:
+        annotation = annotation_for(finding)
+        if (
+            gate is not None
+            and str(finding.get("baseline_status", "")).strip().lower() == "existing"
+            and annotation["annotation_level"] == "failure"
+        ):
+            annotation["annotation_level"] = "warning"
+        annotations.append(annotation)
     omitted = len(findings) - len(selected)
     conclusion = conclusion_for(findings, fail_on)
     counts = count_by_severity(findings)
