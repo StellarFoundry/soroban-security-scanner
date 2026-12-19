@@ -149,12 +149,25 @@ fn parse_workspace(value: &Value) -> Option<WorkspaceInfo> {
                 .collect()
         })
         .unwrap_or_default();
+    let exclude = table
+        .get("exclude")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
     let resolver = table.get("resolver").and_then(|v| {
         v.as_str()
             .map(str::to_string)
             .or_else(|| v.as_integer().map(|i| i.to_string()))
     });
-    Some(WorkspaceInfo { members, resolver })
+    Some(WorkspaceInfo {
+        members,
+        exclude,
+        resolver,
+    })
 }
 
 fn collect_dependencies(
@@ -415,6 +428,20 @@ soroban-sdk = "21.0.0"
         assert_eq!(ws.members, vec!["contracts/*", "sdk"]);
         assert!(m.dependency("soroban-sdk").is_some());
         assert!(m.is_workspace_root());
+    }
+
+    #[test]
+    fn parses_workspace_exclude() {
+        let toml = r#"
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+exclude = ["crates/legacy"]
+"#;
+        let m = parse_manifest(Path::new("Cargo.toml"), toml).unwrap();
+        let ws = m.workspace.as_ref().unwrap();
+        assert_eq!(ws.members, vec!["crates/*"]);
+        assert_eq!(ws.exclude, vec!["crates/legacy"]);
     }
 
     #[test]

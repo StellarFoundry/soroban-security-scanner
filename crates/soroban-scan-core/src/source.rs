@@ -1770,7 +1770,8 @@ struct CrateRootCandidate {
     /// A standalone package (no enclosing workspace) is always a member of its
     /// own one-package universe. A package nested inside a workspace is only a
     /// crate root when its directory matches one of that workspace's `members`
-    /// globs; otherwise Cargo does not consider it part of the workspace.
+    /// globs and none of its `exclude` globs; otherwise Cargo does not consider
+    /// it part of the workspace.
     is_member: bool,
 }
 
@@ -1782,26 +1783,35 @@ struct CrateRootCandidate {
 fn crate_root_candidates(manifests: &[crate::model::Manifest]) -> Vec<CrateRootCandidate> {
     use globset::GlobBuilder;
 
-    // Enclosing workspaces, keyed by directory. Invalid member globs are
-    // ignored: they cannot prove membership, so the package fails closed and is
-    // reported as ambiguous rather than silently accepted.
-    let workspaces: Vec<(PathBuf, Vec<globset::GlobMatcher>)> = manifests
+    // Enclosing workspaces, keyed by directory. Invalid member or exclude globs
+    // are ignored: they cannot prove membership, so the package fails closed and
+    // is reported as ambiguous rather than silently accepted.
+    let compile = |patterns: &[String]| -> Vec<globset::GlobMatcher> {
+        patterns
+            .iter()
+            .filter_map(|pattern| {
+                GlobBuilder::new(pattern)
+                    .literal_separator(true)
+                    .build()
+                    .ok()
+                    .map(|glob| glob.compile_matcher())
+            })
+            .collect()
+    };
+    let workspaces: Vec<(
+        PathBuf,
+        Vec<globset::GlobMatcher>,
+        Vec<globset::GlobMatcher>,
+    )> = manifests
         .iter()
         .filter_map(|manifest| {
             let workspace = manifest.workspace.as_ref()?;
             let dir = manifest.path.parent()?.to_path_buf();
-            let globs = workspace
-                .members
-                .iter()
-                .filter_map(|pattern| {
-                    GlobBuilder::new(pattern)
-                        .literal_separator(true)
-                        .build()
-                        .ok()
-                        .map(|glob| glob.compile_matcher())
-                })
-                .collect();
-            Some((dir, globs))
+            Some((
+                dir,
+                compile(&workspace.members),
+                compile(&workspace.exclude),
+            ))
         })
         .collect();
 
@@ -1816,19 +1826,23 @@ fn crate_root_candidates(manifests: &[crate::model::Manifest]) -> Vec<CrateRootC
 
             let enclosing = workspaces
                 .iter()
-                .filter(|(workspace_dir, _)| {
+                .filter(|(workspace_dir, _, _)| {
                     dir != *workspace_dir && dir.starts_with(workspace_dir)
                 })
-                .max_by_key(|(workspace_dir, _)| workspace_dir.components().count());
+                .max_by_key(|(workspace_dir, _, _)| workspace_dir.components().count());
 
             let is_member = match enclosing {
                 None => true,
-                Some((workspace_dir, globs)) => {
+                Some((workspace_dir, member_globs, exclude_globs)) => {
                     let relative = dir.strip_prefix(workspace_dir).unwrap_or(&dir);
                     let relative = relative.to_string_lossy().replace('\\', "/");
-                    globs.iter().any(|glob| {
-                        glob.is_match(&relative) || glob.is_match(format!("{relative}/Cargo.toml"))
-                    })
+                    let matches = |globs: &[globset::GlobMatcher]| {
+                        globs.iter().any(|glob| {
+                            glob.is_match(&relative)
+                                || glob.is_match(format!("{relative}/Cargo.toml"))
+                        })
+                    };
+                    matches(member_globs) && !matches(exclude_globs)
                 }
             };
 
@@ -2377,6 +2391,60 @@ mod tests {
         assert!(diagnostics
             .iter()
             .any(|diagnostic| diagnostic.code == DiagnosticCode::SourceModulePathRejected));
+    }
+
+    #[test]
+    fn workspace_exclude_overrides_member_glob() {
+        let root = temp_project("workspace-exclude");
+        let root_text = "[workspace]\nmembers = [\"crates/*\"]\nexclude = [\"crates/legacy\"]\n";
+        let member_text = "[package]\nname = \"member\"\nversion = \"0.1.0\"\n";
+        let legacy_text = "[package]\nname = \"legacy\"\nversion = \"0.1.0\"\n";
+        write(&root.join("Cargo.toml"), root_text);
+        let manifest_paths = [
+            root.join("Cargo.toml"),
+            root.join("crates/member/Cargo.toml"),
+            root.join("crates/legacy/Cargo.toml"),
+        ];
+        write(&manifest_paths[1], member_text);
+        write(&manifest_paths[2], legacy_text);
+        let manifests: Vec<_> = manifest_paths
+            .iter()
+            .zip([root_text, member_text, legacy_text])
+            .map(|(path, text)| crate::manifest::parse_manifest(path, text).unwrap())
+            .collect();
+
+        let member_lib = root.join("crates/member/src/lib.rs");
+        let legacy_lib = root.join("crates/legacy/src/lib.rs");
+        write(&member_lib, "pub fn member() {}\n");
+        write(&legacy_lib, "pub fn legacy() {}\n");
+        let loaded = load_sources_with_options(
+            &[member_lib, legacy_lib.clone()],
+            &manifests,
+            &root,
+            SourceOptions::default(),
+        );
+
+        let member = loaded
+            .sources
+            .iter()
+            .find(|source| source.path.ends_with("member/src/lib.rs"))
+            .unwrap();
+        assert_eq!(member.module_path, "crate");
+        let legacy_diagnostics: Vec<_> = loaded
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.code == DiagnosticCode::AmbiguousCrateRoot
+                    && diagnostic
+                        .path
+                        .as_ref()
+                        .is_some_and(|path| path.ends_with("legacy/src/lib.rs"))
+            })
+            .collect();
+        assert_eq!(legacy_diagnostics.len(), 1);
+        assert!(legacy_diagnostics[0]
+            .message
+            .contains("not a workspace member"));
     }
 
     #[test]

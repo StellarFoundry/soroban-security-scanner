@@ -120,6 +120,10 @@ pub struct PackageInfo {
 pub struct WorkspaceInfo {
     /// Declared workspace member globs.
     pub members: Vec<String>,
+    /// Declared workspace exclusion globs; exclude takes precedence over
+    /// `members`.
+    #[serde(default)]
+    pub exclude: Vec<String>,
     /// Workspace resolver version, if specified.
     pub resolver: Option<String>,
 }
