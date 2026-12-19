@@ -397,13 +397,14 @@ fn resolve_target(line: usize, infos: &[LineInfo]) -> Option<usize> {
 
 /// Resolves the line range a directive covers for a given anchor line.
 ///
-/// A directive anchored to the first line of an item (or the line directly
-/// above it, where attributes are written) covers the whole item. Everything
-/// else covers the single anchored line.
-fn resolve_span(target: usize, spans: &[(usize, usize)]) -> (usize, usize) {
+/// A standalone directive anchored to the first line of an item (or the line
+/// directly above it, where attributes are written) covers the whole item.
+/// A trailing directive only widens when the item starts on its own line.
+/// Everything else covers the single anchored line.
+fn resolve_span(target: usize, spans: &[(usize, usize)], allow_next_line: bool) -> (usize, usize) {
     let mut best: Option<(usize, usize)> = None;
     for &(start, end) in spans {
-        if end < start || (start != target && start != target + 1) {
+        if end < start || (start != target && !(allow_next_line && start == target + 1)) {
             continue;
         }
         let better = match best {
@@ -434,7 +435,8 @@ pub fn detect(source: &str, file: &Path, spans: &[(usize, usize)]) -> Vec<Suppre
         let Some(target) = resolve_target(line, &infos) else {
             continue;
         };
-        let (start_line, end_line) = resolve_span(target, spans);
+        let trailing = infos.get(line - 1).is_some_and(|info| info.has_code);
+        let (start_line, end_line) = resolve_span(target, spans, !trailing);
         suppressions.push(Suppression {
             file: file.to_path_buf(),
             line,
@@ -619,6 +621,27 @@ mod tests {
         let found = detect_str(src, &[(1, 4)]);
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].start_line, found[0].end_line), (3, 3));
+    }
+
+    #[test]
+    fn trailing_directive_on_closing_brace_does_not_widen_to_next_item() {
+        let src = "fn a() {\n    let x = 1;\n} // soroban-scan: ignore SS-001\nfn b() {}\n";
+        let found = detect_str(src, &[(1, 3), (4, 4)]);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].start_line, found[0].end_line), (3, 3));
+        assert!(found[0].applies_to("src/lib.rs", 3, "SS-001"));
+        assert!(!found[0].applies_to("src/lib.rs", 4, "SS-001"));
+    }
+
+    #[test]
+    fn standalone_and_item_start_directives_still_widen_to_the_item() {
+        let standalone = "// soroban-scan: ignore SS-001\nfn f() {\n}\n";
+        let found = detect_str(standalone, &[(2, 3)]);
+        assert_eq!((found[0].start_line, found[0].end_line), (2, 3));
+
+        let item_start = "fn f() { // soroban-scan: ignore SS-001\n}\n";
+        let found = detect_str(item_start, &[(1, 2)]);
+        assert_eq!((found[0].start_line, found[0].end_line), (1, 2));
     }
 
     #[test]
