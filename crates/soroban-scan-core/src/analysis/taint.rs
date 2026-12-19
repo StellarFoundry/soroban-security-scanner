@@ -1353,22 +1353,27 @@ impl<'a, 'b> Analyzer<'a, 'b> {
     }
 }
 
-fn entry_body<'a>(bodies: &BTreeMap<String, Body<'a>>, entry: &ContractFn<'a>) -> Body<'a> {
-    match bodies.get(&entry.name) {
-        Some(body) => body.clone(),
-        None => Body {
-            name: entry.name.clone(),
-            params: entry
-                .param_types
-                .iter()
-                .map(|(name, ty)| ParamInfo {
+fn entry_body<'a>(entry: &ContractFn<'a>) -> Body<'a> {
+    Body {
+        name: entry.name.clone(),
+        params: entry
+            .param_types
+            .iter()
+            .enumerate()
+            .map(|(index, (name, ty))| {
+                let (line, column) = entry
+                    .param_spans
+                    .get(index)
+                    .copied()
+                    .unwrap_or((entry.line, entry.column));
+                ParamInfo {
                     name: name.clone(),
                     ty: ty.clone(),
-                    span: Span::at(entry.line, entry.column),
-                })
-                .collect(),
-            block: entry.block,
-        },
+                    span: Span::at(line, column),
+                }
+            })
+            .collect(),
+        block: entry.block,
     }
 }
 
@@ -1433,7 +1438,7 @@ fn analyze_with_limits(
         return (Vec::new(), Vec::new());
     }
     let bodies = collect_bodies(file);
-    let body = entry_body(&bodies, entry);
+    let body = entry_body(entry);
     let seeds = seeds_for(&body.params);
     let mut analyzer = Analyzer {
         bodies: &bodies,
@@ -1532,7 +1537,7 @@ pub fn address_argument_flows(file: &syn::File, entry: &ContractFn<'_>) -> Vec<A
 /// Source descriptors visible in `entry`, bounded and in source order.
 pub fn source_descriptors(file: &syn::File, entry: &ContractFn<'_>) -> Vec<SourceDescriptor> {
     let bodies = collect_bodies(file);
-    let body = entry_body(&bodies, entry);
+    let body = entry_body(entry);
     let seeds = seeds_for(&body.params);
     let tainted = propagate(body.block, &seeds, &[], &bodies, 0);
     let mut sources: Vec<SourceDescriptor> = body
@@ -1834,6 +1839,64 @@ mod tests {
         assert_eq!(auth.len(), 1);
         assert_eq!(auth[0].path.source_name(), Some("owner"));
         assert!(auth[0].path.description().contains("authorize::subject"));
+    }
+
+    #[test]
+    fn entry_uses_its_own_body_over_a_same_named_helper() {
+        let source = r#"
+            use soroban_sdk::{contractimpl, Address, Env};
+
+            fn transfer(env: Env, authority: Address) {
+                authority.require_auth();
+            }
+
+            #[contractimpl]
+            impl C {
+                pub fn transfer(env: Env, owner: Address) {
+                    let _ = (env, owner);
+                }
+            }
+            "#;
+        let (file, index) = entry_of(source);
+        let entries = contract_entry_functions(&file);
+        let entry = &entries[index];
+        let auth = auth_subject_flows(&file, entry);
+        assert!(auth.is_empty());
+        let sources = source_descriptors(&file, entry);
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].name, "owner");
+    }
+
+    #[test]
+    fn entries_in_two_impls_use_their_own_bodies() {
+        let source = r#"
+            use soroban_sdk::{contractimpl, Address, Env};
+
+            #[contractimpl]
+            impl First {
+                pub fn transfer(env: Env, owner: Address) {
+                    owner.require_auth();
+                }
+            }
+
+            #[contractimpl]
+            impl Second {
+                pub fn transfer(env: Env, recipient: Address) {
+                    let _ = (env, recipient);
+                }
+            }
+            "#;
+        let file = syn::parse_file(source).expect("test source must parse");
+        let entries = contract_entry_functions(&file);
+        assert_eq!(entries.len(), 2);
+        let first = auth_subject_flows(&file, &entries[0]);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].path.source_name(), Some("owner"));
+        let second = auth_subject_flows(&file, &entries[1]);
+        assert!(second.is_empty());
+        let sources = source_descriptors(&file, &entries[1]);
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].name, "recipient");
     }
 
     #[test]
