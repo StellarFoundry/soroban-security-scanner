@@ -15,8 +15,9 @@ pub use conformance::{
     MAX_CONFORMANCE_SPEC_SIZE, MAX_EXPECTED_FINDINGS,
 };
 pub use loader::{
-    validate_manifest, LoadedPack, PackLoadError, PackLoader, MAX_PACK_MANIFEST_SIZE,
-    MAX_PACK_NAME_LEN, MAX_PACK_RULES, MAX_PACK_SIGNATURE_SIZE,
+    validate_manifest, validate_manifest_with_capabilities, LoadedPack, PackLoadError, PackLoader,
+    MAX_PACK_MANIFEST_SIZE, MAX_PACK_NAME_LEN, MAX_PACK_RULES, MAX_PACK_SIGNATURE_SIZE,
+    SCANNER_CAPABILITIES,
 };
 pub use manifest::{
     sha256_checksum, PackCapability, PackManifest, PackManifestError, PackMetadata,
