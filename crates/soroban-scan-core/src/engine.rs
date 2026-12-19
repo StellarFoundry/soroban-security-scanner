@@ -1665,6 +1665,21 @@ pub fn merge(outcomes: Vec<ScanOutcome>, labels: &[String]) -> ScanOutcome {
                     diagnostic.path = Some(PathBuf::from(prefix_path(&file, &prefix)));
                 }
             }
+            for manifest in &mut outcome.project.manifests {
+                let file = manifest.path.to_string_lossy().into_owned();
+                manifest.path = PathBuf::from(prefix_path(&file, &prefix));
+            }
+            for diagnostic in &mut outcome.project.diagnostics {
+                if let Some(path) = &diagnostic.path {
+                    let file = path.to_string_lossy().into_owned();
+                    diagnostic.path = Some(PathBuf::from(prefix_path(&file, &prefix)));
+                }
+            }
+            for evidence in &mut outcome.project.detection.evidence {
+                if let Some(path) = &evidence.path {
+                    evidence.path = Some(prefix_path(path, &prefix));
+                }
+            }
         }
 
         findings.append(&mut outcome.findings);
@@ -3080,6 +3095,69 @@ mod tests {
         let expected = first.rule_timings[0].elapsed_micros + second.rule_timings[0].elapsed_micros;
         assert_eq!(merged.rule_timings[0].elapsed_micros, expected);
         assert_eq!(merged.rule_timings[0].status, RuleTimingStatus::Completed);
+        let _ = std::fs::remove_dir_all(&root_a);
+        let _ = std::fs::remove_dir_all(&root_b);
+    }
+
+    #[test]
+    fn merge_prefixes_project_metadata_paths_for_labeled_roots() {
+        let (root_a, loaded_a) = project_with_source("metadata-a", "fn a() {}\n");
+        let (root_b, loaded_b) = project_with_source("metadata-b", "fn b() {}\n");
+        let registry = located_registry(Severity::High, 1);
+        let mut first = scan(&loaded_a, &registry, &ScanConfig::default());
+        let mut second = scan(&loaded_b, &registry, &ScanConfig::default());
+        for (outcome, message) in [(&mut first, "first"), (&mut second, "second")] {
+            outcome.project.manifests.truncate(1);
+            outcome.project.manifests[0].path = PathBuf::from("Cargo.toml");
+            outcome.project.detection.evidence = vec![DetectionEvidence {
+                kind: "manifest".to_string(),
+                path: Some("Cargo.toml".to_string()),
+                detail: "Cargo manifest".to_string(),
+            }];
+            outcome.project.diagnostics.push(Diagnostic::warning(
+                DiagnosticCode::ManifestUnreadable,
+                message,
+                Some(PathBuf::from("Cargo.toml")),
+            ));
+        }
+
+        let merged = merge(
+            vec![first, second],
+            &["crate-a".to_string(), "crate-b".to_string()],
+        );
+
+        let path_string = |path: &Path| path.to_string_lossy().replace('\\', "/");
+        let manifests: Vec<_> = merged
+            .project
+            .manifests
+            .iter()
+            .map(|manifest| path_string(&manifest.path))
+            .collect();
+        assert_eq!(manifests, vec!["crate-a/Cargo.toml", "crate-b/Cargo.toml"]);
+
+        let diagnostics: Vec<_> = merged
+            .project
+            .diagnostics
+            .iter()
+            .filter_map(|diagnostic| diagnostic.path.as_deref())
+            .map(path_string)
+            .collect();
+        assert_eq!(
+            diagnostics,
+            vec!["crate-a/Cargo.toml", "crate-b/Cargo.toml"]
+        );
+
+        let evidence: Vec<_> = merged
+            .project
+            .detection
+            .evidence
+            .iter()
+            .filter_map(|evidence| evidence.path.as_deref())
+            .collect();
+        assert!(evidence.contains(&"crate-a/Cargo.toml"));
+        assert!(evidence.contains(&"crate-b/Cargo.toml"));
+        assert!(!evidence.contains(&"Cargo.toml"));
+
         let _ = std::fs::remove_dir_all(&root_a);
         let _ = std::fs::remove_dir_all(&root_b);
     }
