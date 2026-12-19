@@ -2570,6 +2570,40 @@ impl C {
     }
 
     #[test]
+    fn identifies_qualified_contract_attributes_and_entry_points() {
+        let src = r#"
+#[soroban_sdk::contract]
+pub struct C;
+
+#[soroban_sdk::contractimpl]
+impl C {
+    pub fn transfer(env: Env, amount: i128) {}
+    fn helper() {}
+}
+"#;
+        let s = parse(src);
+        assert_eq!(s.contract_definitions.len(), 2);
+        assert!(s
+            .contract_definitions
+            .iter()
+            .any(|location| location.ends_with(":2")));
+        assert!(s
+            .contract_definitions
+            .iter()
+            .any(|location| location.ends_with(":5")));
+        let entry: Vec<_> = s.contract_entry_points().collect();
+        assert_eq!(entry.len(), 1);
+        assert_eq!(entry[0].name, "transfer");
+
+        let info = soroban_evidence(&[s]);
+        assert!(info.contract_macros_found);
+        assert_eq!(
+            soroban::classify(&info),
+            crate::model::ProjectKind::ConfirmedSoroban
+        );
+    }
+
+    #[test]
     fn records_trait_paths_on_impls_and_functions() {
         let src = r#"
 trait Token {

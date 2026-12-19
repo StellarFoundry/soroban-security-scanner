@@ -35,8 +35,17 @@ pub enum ContractAttrStrength {
 }
 
 /// Classifies a Soroban attribute path.
+///
+/// Accepts unqualified attributes and qualified forms rooted at
+/// `soroban_sdk` (for example `#[soroban_sdk::contractimpl]`). Unrelated
+/// paths from other crates are rejected.
 pub fn contract_attribute_strength(path: &str) -> Option<ContractAttrStrength> {
-    match path {
+    let segments: Vec<&str> = path.split("::").filter(|s| !s.is_empty()).collect();
+    let (name, prefix) = segments.split_last()?;
+    if !prefix.is_empty() && prefix.last() != Some(&"soroban_sdk") {
+        return None;
+    }
+    match *name {
         "contract" | "contractimpl" => Some(ContractAttrStrength::Definition),
         "contracttype" | "contractclient" | "contracterror" | "contractstorage" => {
             Some(ContractAttrStrength::Related)
@@ -138,6 +147,34 @@ mod tests {
             Some(ContractAttrStrength::Related)
         );
         assert_eq!(contract_attribute_strength("derive"), None);
+    }
+
+    #[test]
+    fn qualified_attribute_classification() {
+        assert_eq!(
+            contract_attribute_strength("soroban_sdk::contract"),
+            Some(ContractAttrStrength::Definition)
+        );
+        assert_eq!(
+            contract_attribute_strength("soroban_sdk::contractimpl"),
+            Some(ContractAttrStrength::Definition)
+        );
+        assert_eq!(
+            contract_attribute_strength("soroban_sdk::contracttype"),
+            Some(ContractAttrStrength::Related)
+        );
+        assert_eq!(
+            contract_attribute_strength("soroban_sdk::contracterror"),
+            Some(ContractAttrStrength::Related)
+        );
+        assert_eq!(
+            contract_attribute_strength("::soroban_sdk::contract"),
+            Some(ContractAttrStrength::Definition)
+        );
+        assert_eq!(contract_attribute_strength("derive"), None);
+        assert_eq!(contract_attribute_strength("soroban_sdk::derive"), None);
+        assert_eq!(contract_attribute_strength("other::contractimpl"), None);
+        assert_eq!(contract_attribute_strength("other::contracttype"), None);
     }
 
     #[test]
