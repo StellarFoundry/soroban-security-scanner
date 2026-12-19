@@ -1,10 +1,11 @@
 # Soroban SDK compatibility matrix fixtures
 
-Each supported directory is a minimal contract pinned to one verified
-`soroban-sdk` release. The CI `sdk-matrix` job runs the rule suite against every
-supported fixture and asserts that the project is classified as a confirmed
-Soroban contract, that the pinned SDK version is detected, and that the expected
-detectors still fire.
+Each directory is a minimal contract pinned to one `soroban-sdk` release. The
+CI `sdk-matrix` job runs the rule suite against every fixture and asserts that
+the project is classified as a confirmed Soroban contract, that the pinned SDK
+version is detected, that the expected detectors still fire (including SS-001
+and SS-008 on supported fixtures), and that `SDK-001` is emitted only for
+unsupported versions.
 
 The supported fixtures intentionally share the same source. They exercise APIs
 that are stable across the supported range (`#[contract]`, `#[contractimpl]`,

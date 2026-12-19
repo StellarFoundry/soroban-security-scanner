@@ -21,6 +21,11 @@ fn fixture(relative: &str) -> PathBuf {
         .join(relative)
 }
 
+const UNSUPPORTED_MATRIX: &[(&str, &str)] = &[
+    ("19.0.0", "fixtures/sdk-matrix/soroban-sdk-19"),
+    ("30.0.0", "fixtures/sdk-matrix/soroban-sdk-30"),
+];
+
 fn selected_version() -> Option<String> {
     std::env::var("SOROBAN_SDK_MATRIX").ok()
 }
@@ -28,6 +33,13 @@ fn selected_version() -> Option<String> {
 #[test]
 fn supported_matrix_runs_the_rule_suite() {
     let selected = selected_version();
+    if selected.as_deref().is_some_and(|selected| {
+        UNSUPPORTED_MATRIX
+            .iter()
+            .any(|(version, _)| *version == selected)
+    }) {
+        return;
+    }
     let registry = RuleRegistry::with_default_rules();
     let mut ran = 0usize;
 
@@ -97,10 +109,15 @@ fn supported_matrix_runs_the_rule_suite() {
 
 #[test]
 fn unsupported_sdk_versions_warn() {
-    for (relative, version) in [
-        ("fixtures/sdk-matrix/soroban-sdk-19", "19.0.0"),
-        ("fixtures/sdk-matrix/soroban-sdk-30", "30.0.0"),
-    ] {
+    let selected = selected_version();
+    let registry = RuleRegistry::with_default_rules();
+    for (version, relative) in UNSUPPORTED_MATRIX {
+        if selected
+            .as_deref()
+            .is_some_and(|selected| selected != *version)
+        {
+            continue;
+        }
         let loaded = project::load(&fixture(relative), &DiscoveryOptions::default())
             .expect("fixture must load");
         let warning = loaded
@@ -112,6 +129,42 @@ fn unsupported_sdk_versions_warn() {
         assert_eq!(warning.level, DiagnosticLevel::Warning);
         assert!(warning.message.contains(version));
         assert!(warning.message.contains("outside the supported matrix"));
+
+        let outcome = engine::run_scan(&fixture(relative), &ScanConfig::default(), &registry)
+            .unwrap_or_else(|error| {
+                panic!("soroban-sdk {version} fixture failed to scan: {error}")
+            });
+        assert_eq!(
+            outcome.project.kind,
+            ProjectKind::ConfirmedSoroban,
+            "soroban-sdk {version} must classify as a confirmed contract"
+        );
+        assert!(
+            outcome
+                .project
+                .soroban
+                .sdk_versions
+                .iter()
+                .any(|detected| detected == version),
+            "expected soroban-sdk {version} in {:?}",
+            outcome.project.soroban.sdk_versions
+        );
+        assert!(
+            outcome
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == DiagnosticCode::UnsupportedSdkVersion),
+            "unsupported version {version} must warn"
+        );
+        let rules: Vec<&str> = outcome
+            .findings
+            .iter()
+            .map(|finding| finding.rule_id.as_str())
+            .collect();
+        assert!(
+            rules.contains(&"SS-001"),
+            "soroban-sdk {version} did not report SS-001; findings: {rules:?}"
+        );
     }
 }
 
