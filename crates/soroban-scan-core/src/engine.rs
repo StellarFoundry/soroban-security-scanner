@@ -2438,6 +2438,26 @@ mod tests {
     }
 
     #[test]
+    fn relative_root_with_absolute_source_keeps_findings() {
+        let absolute = std::env::current_dir().unwrap().join("src/lib.rs");
+        let loaded = synthetic_loaded("fn a() {}\n", absolute.to_str().unwrap());
+        let mut registry = RuleRegistry::new();
+        registry
+            .register(Box::new(OneFindingRule::new(Severity::High)))
+            .unwrap();
+        let outcome = scan(&loaded, &registry, &ScanConfig::default());
+        assert_eq!(outcome.findings.len(), 1);
+        assert_eq!(
+            outcome.findings[0].location.file,
+            PathBuf::from("src/lib.rs")
+        );
+        assert!(!outcome
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::RuleUnsafeLocation));
+    }
+
+    #[test]
     fn filters_below_min_severity() {
         let root = project_fixture("filter");
         let loaded = project::load(&root, &ScanConfig::default().discovery_options()).unwrap();

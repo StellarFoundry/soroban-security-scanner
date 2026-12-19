@@ -101,9 +101,22 @@ impl<'a> AnalysisContext<'a> {
 
     /// Converts a path to a scan-root-relative path when possible.
     pub fn relative_path(&self, path: &Path) -> PathBuf {
-        match path.strip_prefix(self.root) {
+        let root = normalize_lexical(self.root);
+        let path = normalize_lexical(path);
+        if !path.is_absolute() {
+            if let Ok(rel) = path.strip_prefix(&root) {
+                return rel.to_path_buf();
+            }
+            return path;
+        }
+        let root = if root.is_absolute() {
+            root
+        } else {
+            normalize_lexical(&std::env::current_dir().unwrap_or_default().join(root))
+        };
+        match path.strip_prefix(&root) {
             Ok(rel) => rel.to_path_buf(),
-            Err(_) => path.to_path_buf(),
+            Err(_) => path,
         }
     }
 
@@ -278,6 +291,40 @@ impl<'a> AnalysisContext<'a> {
     }
 }
 
+/// Normalizes `.` and `..` components without touching the filesystem.
+fn normalize_lexical(path: &Path) -> PathBuf {
+    use std::path::Component;
+
+    let text = path.to_string_lossy();
+    let forward_slashes = text.contains('/') && !text.contains('\\');
+    let absolute = path.is_absolute();
+    let mut components: Vec<Component<'_>> = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match components.last() {
+                Some(Component::Normal(_)) => {
+                    components.pop();
+                }
+                Some(Component::ParentDir) | None if !absolute => components.push(component),
+                _ => {}
+            },
+            Component::RootDir | Component::Prefix(_) | Component::Normal(_) => {
+                components.push(component)
+            }
+        }
+    }
+    let mut out = PathBuf::new();
+    for component in components {
+        out.push(component.as_os_str());
+    }
+    if forward_slashes {
+        PathBuf::from(out.to_string_lossy().replace('\\', "/"))
+    } else {
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,6 +346,39 @@ mod tests {
 
     fn parsed(path: &str, source: &str) -> ParsedSource {
         parse_source(Path::new(path), Path::new("."), source)
+    }
+
+    #[test]
+    fn relative_path_normalizes_dot_segments_and_mixed_roots() {
+        let cwd = std::env::current_dir().unwrap();
+        let relative_project = Project {
+            root: PathBuf::from("./scanner-root/../scanner-root"),
+            ..project()
+        };
+        let absolute_source = cwd.join("scanner-root/./src/../src/lib.rs");
+        let ctx = AnalysisContext::new(&relative_project, &[], "20.0.0");
+        assert_eq!(
+            ctx.relative_path(&absolute_source),
+            PathBuf::from("src/lib.rs")
+        );
+        assert_eq!(
+            ctx.relative_path(Path::new("scanner-root/src/lib.rs")),
+            PathBuf::from("src/lib.rs")
+        );
+
+        let absolute_project = Project {
+            root: cwd.join("scanner-root"),
+            ..project()
+        };
+        let ctx = AnalysisContext::new(&absolute_project, &[], "20.0.0");
+        assert_eq!(
+            ctx.relative_path(Path::new("./src/../src/lib.rs")),
+            PathBuf::from("src/lib.rs")
+        );
+        assert_eq!(
+            ctx.relative_path(&cwd.join("scanner-root/src/./lib.rs")),
+            PathBuf::from("src/lib.rs")
+        );
     }
 
     #[test]
