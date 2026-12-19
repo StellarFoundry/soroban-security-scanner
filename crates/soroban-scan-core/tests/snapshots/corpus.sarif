@@ -936,6 +936,146 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
+                  "uri": "SS-016/positive_alias.rs"
+                },
+                "region": {
+                  "startColumn": 9,
+                  "startLine": 14
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "State-changing entry point without caller authorization — `set` storage mutation with no authorization in `configure`: Store :: set (& store , & DataKey :: A , & a)"
+          },
+          "partialFingerprints": {
+            "sorobanScanFingerprint": "b61978a6af8bd45fc6bfa29b6d4aaeaa"
+          },
+          "properties": {
+            "category": "authorization",
+            "confidence": "medium",
+            "correlationAmbiguous": true,
+            "groupId": "group-b61978a6af8bd45fc6bfa29b6d4aaeaa",
+            "relatedIds": [
+              "c1573001211f3f31be54d9a213076072",
+              "e787ce6213d9bae11ca01bc0723b2982"
+            ],
+            "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
+            "severity": "high"
+          },
+          "ruleId": "SS-001"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SS-016/positive_alias.rs"
+                },
+                "region": {
+                  "startColumn": 9,
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "State-changing entry point without caller authorization — `set` storage mutation with no authorization in `configure`: Store :: set (& store , & DataKey :: B , & b)"
+          },
+          "partialFingerprints": {
+            "sorobanScanFingerprint": "8185fc84e948a6b5c07e55f6176253ba"
+          },
+          "properties": {
+            "category": "authorization",
+            "confidence": "medium",
+            "correlationAmbiguous": true,
+            "groupId": "group-26666cc4530fa17a7bbbeedf8bc744b7",
+            "relatedIds": [
+              "26666cc4530fa17a7bbbeedf8bc744b7",
+              "6210cd5ef760da258b50ec6a1c4575fc"
+            ],
+            "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
+            "severity": "high"
+          },
+          "ruleId": "SS-001"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SS-016/positive_glob.rs"
+                },
+                "region": {
+                  "startColumn": 9,
+                  "startLine": 14
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "State-changing entry point without caller authorization — `set` storage mutation with no authorization in `configure`: Instance :: set (& store , & DataKey :: A , & a)"
+          },
+          "partialFingerprints": {
+            "sorobanScanFingerprint": "e643e1d3971e442d984716915f5a110a"
+          },
+          "properties": {
+            "category": "authorization",
+            "confidence": "medium",
+            "correlationAmbiguous": true,
+            "groupId": "group-85ba58ea7d3b573c39e8fe1ff7c2d33f",
+            "relatedIds": [
+              "85ba58ea7d3b573c39e8fe1ff7c2d33f",
+              "878a1181fd5de08fedc6865d935505a3"
+            ],
+            "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
+            "severity": "high"
+          },
+          "ruleId": "SS-001"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SS-016/positive_glob.rs"
+                },
+                "region": {
+                  "startColumn": 9,
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "State-changing entry point without caller authorization — `set` storage mutation with no authorization in `configure`: Instance :: set (& store , & DataKey :: B , & b)"
+          },
+          "partialFingerprints": {
+            "sorobanScanFingerprint": "1c62f4901ea8040513b94cc127a1fdd9"
+          },
+          "properties": {
+            "category": "authorization",
+            "confidence": "medium",
+            "correlationAmbiguous": true,
+            "groupId": "group-109afdfe4840337885816cbd5fdc2191",
+            "relatedIds": [
+              "109afdfe4840337885816cbd5fdc2191",
+              "ea636b251be8712c2c15f747eb5151ee"
+            ],
+            "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
+            "severity": "high"
+          },
+          "ruleId": "SS-001"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
                   "uri": "SS-021/negative.rs"
                 },
                 "region": {
@@ -1477,72 +1617,6 @@
             "severity": "high"
           },
           "ruleId": "SS-035"
-        },
-        {
-          "level": "error",
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "SS-039/negative.rs"
-                },
-                "region": {
-                  "startColumn": 9,
-                  "startLine": 14
-                }
-              }
-            }
-          ],
-          "message": {
-            "text": "State-changing entry point without caller authorization — `extend_ttl` storage mutation with no authorization in `load`: env . storage () . persistent () . extend_ttl (& 0 , 100 , 1_000)"
-          },
-          "partialFingerprints": {
-            "sorobanScanFingerprint": "26f40bd11c8b96b541374822f06fa692"
-          },
-          "properties": {
-            "category": "authorization",
-            "confidence": "medium",
-            "groupId": "group-26f40bd11c8b96b541374822f06fa692",
-            "relatedIds": [
-              "5324ac98037688f608f5ccdcf92f3929"
-            ],
-            "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
-            "severity": "high"
-          },
-          "ruleId": "SS-001"
-        },
-        {
-          "level": "error",
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "SS-039/negative4.rs"
-                },
-                "region": {
-                  "startColumn": 9,
-                  "startLine": 19
-                }
-              }
-            }
-          ],
-          "message": {
-            "text": "State-changing entry point without caller authorization — `extend_ttl` storage mutation with no authorization in `load`: env . storage () . persistent () . extend_ttl (& 0 , 100 , 1_000)"
-          },
-          "partialFingerprints": {
-            "sorobanScanFingerprint": "cce83633f0bb46623afc178954a61223"
-          },
-          "properties": {
-            "category": "authorization",
-            "confidence": "medium",
-            "groupId": "group-4c1b130b1c40c0851bcc360e2ee36abe",
-            "relatedIds": [
-              "4c1b130b1c40c0851bcc360e2ee36abe"
-            ],
-            "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
-            "severity": "high"
-          },
-          "ruleId": "SS-001"
         },
         {
           "level": "error",
@@ -2750,6 +2824,146 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
+                  "uri": "SS-016/positive_alias.rs"
+                },
+                "region": {
+                  "startColumn": 9,
+                  "startLine": 14
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Initialization entry point without a re-initialization guard — initializer `configure` writes storage without a re-initialization guard: Store :: set (& store , & DataKey :: A , & a)"
+          },
+          "partialFingerprints": {
+            "sorobanScanFingerprint": "e787ce6213d9bae11ca01bc0723b2982"
+          },
+          "properties": {
+            "category": "access-control",
+            "confidence": "low",
+            "correlationAmbiguous": true,
+            "groupId": "group-b61978a6af8bd45fc6bfa29b6d4aaeaa",
+            "relatedIds": [
+              "b61978a6af8bd45fc6bfa29b6d4aaeaa",
+              "c1573001211f3f31be54d9a213076072"
+            ],
+            "remediation": "Guard initialization by checking that the contract is not already initialized before writing (for example `if env.storage().instance().has(&KEY) { return Err(Error::AlreadyInitialized) }`), or perform initialization in a constructor (`__constructor`) so it runs only at deploy time.",
+            "severity": "high"
+          },
+          "ruleId": "SS-011"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SS-016/positive_alias.rs"
+                },
+                "region": {
+                  "startColumn": 9,
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Initialization entry point without a re-initialization guard — initializer `configure` writes storage without a re-initialization guard: Store :: set (& store , & DataKey :: B , & b)"
+          },
+          "partialFingerprints": {
+            "sorobanScanFingerprint": "26666cc4530fa17a7bbbeedf8bc744b7"
+          },
+          "properties": {
+            "category": "access-control",
+            "confidence": "low",
+            "correlationAmbiguous": true,
+            "groupId": "group-26666cc4530fa17a7bbbeedf8bc744b7",
+            "relatedIds": [
+              "6210cd5ef760da258b50ec6a1c4575fc",
+              "8185fc84e948a6b5c07e55f6176253ba"
+            ],
+            "remediation": "Guard initialization by checking that the contract is not already initialized before writing (for example `if env.storage().instance().has(&KEY) { return Err(Error::AlreadyInitialized) }`), or perform initialization in a constructor (`__constructor`) so it runs only at deploy time.",
+            "severity": "high"
+          },
+          "ruleId": "SS-011"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SS-016/positive_glob.rs"
+                },
+                "region": {
+                  "startColumn": 9,
+                  "startLine": 14
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Initialization entry point without a re-initialization guard — initializer `configure` writes storage without a re-initialization guard: Instance :: set (& store , & DataKey :: A , & a)"
+          },
+          "partialFingerprints": {
+            "sorobanScanFingerprint": "85ba58ea7d3b573c39e8fe1ff7c2d33f"
+          },
+          "properties": {
+            "category": "access-control",
+            "confidence": "low",
+            "correlationAmbiguous": true,
+            "groupId": "group-85ba58ea7d3b573c39e8fe1ff7c2d33f",
+            "relatedIds": [
+              "878a1181fd5de08fedc6865d935505a3",
+              "e643e1d3971e442d984716915f5a110a"
+            ],
+            "remediation": "Guard initialization by checking that the contract is not already initialized before writing (for example `if env.storage().instance().has(&KEY) { return Err(Error::AlreadyInitialized) }`), or perform initialization in a constructor (`__constructor`) so it runs only at deploy time.",
+            "severity": "high"
+          },
+          "ruleId": "SS-011"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SS-016/positive_glob.rs"
+                },
+                "region": {
+                  "startColumn": 9,
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Initialization entry point without a re-initialization guard — initializer `configure` writes storage without a re-initialization guard: Instance :: set (& store , & DataKey :: B , & b)"
+          },
+          "partialFingerprints": {
+            "sorobanScanFingerprint": "109afdfe4840337885816cbd5fdc2191"
+          },
+          "properties": {
+            "category": "access-control",
+            "confidence": "low",
+            "correlationAmbiguous": true,
+            "groupId": "group-109afdfe4840337885816cbd5fdc2191",
+            "relatedIds": [
+              "1c62f4901ea8040513b94cc127a1fdd9",
+              "ea636b251be8712c2c15f747eb5151ee"
+            ],
+            "remediation": "Guard initialization by checking that the contract is not already initialized before writing (for example `if env.storage().instance().has(&KEY) { return Err(Error::AlreadyInitialized) }`), or perform initialization in a constructor (`__constructor`) so it runs only at deploy time.",
+            "severity": "high"
+          },
+          "ruleId": "SS-011"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
                   "uri": "SS-028/negative.rs"
                 },
                 "region": {
@@ -3197,10 +3411,10 @@
             }
           ],
           "message": {
-            "text": "Unvalidated deployer usage — `env.deployer()` deployment without authorization in `create`: env . deployer ()"
+            "text": "Unvalidated deployer usage — `env.deployer()` deployment without authorization in `create`: env . deployer () . with_current_contract (salt) . deploy (wasm)"
           },
           "partialFingerprints": {
-            "sorobanScanFingerprint": "c8ed3d30736f6b19925170ef1a389b28"
+            "sorobanScanFingerprint": "119170d457faafa04bb2364be5c63096"
           },
           "properties": {
             "category": "access-control",
@@ -7819,6 +8033,12 @@
           "properties": {
             "category": "storage",
             "confidence": "low",
+            "correlationAmbiguous": true,
+            "groupId": "group-b61978a6af8bd45fc6bfa29b6d4aaeaa",
+            "relatedIds": [
+              "b61978a6af8bd45fc6bfa29b6d4aaeaa",
+              "e787ce6213d9bae11ca01bc0723b2982"
+            ],
             "remediation": "Keep instance storage for small, fixed configuration. Store growing collections in persistent storage, and bound their size explicitly.",
             "severity": "medium"
           },
@@ -7848,6 +8068,12 @@
           "properties": {
             "category": "storage",
             "confidence": "low",
+            "correlationAmbiguous": true,
+            "groupId": "group-26666cc4530fa17a7bbbeedf8bc744b7",
+            "relatedIds": [
+              "26666cc4530fa17a7bbbeedf8bc744b7",
+              "8185fc84e948a6b5c07e55f6176253ba"
+            ],
             "remediation": "Keep instance storage for small, fixed configuration. Store growing collections in persistent storage, and bound their size explicitly.",
             "severity": "medium"
           },
@@ -7877,6 +8103,12 @@
           "properties": {
             "category": "storage",
             "confidence": "low",
+            "correlationAmbiguous": true,
+            "groupId": "group-85ba58ea7d3b573c39e8fe1ff7c2d33f",
+            "relatedIds": [
+              "85ba58ea7d3b573c39e8fe1ff7c2d33f",
+              "e643e1d3971e442d984716915f5a110a"
+            ],
             "remediation": "Keep instance storage for small, fixed configuration. Store growing collections in persistent storage, and bound their size explicitly.",
             "severity": "medium"
           },
@@ -7906,6 +8138,12 @@
           "properties": {
             "category": "storage",
             "confidence": "low",
+            "correlationAmbiguous": true,
+            "groupId": "group-109afdfe4840337885816cbd5fdc2191",
+            "relatedIds": [
+              "109afdfe4840337885816cbd5fdc2191",
+              "1c62f4901ea8040513b94cc127a1fdd9"
+            ],
             "remediation": "Keep instance storage for small, fixed configuration. Store growing collections in persistent storage, and bound their size explicitly.",
             "severity": "medium"
           },
@@ -10133,10 +10371,6 @@
           "properties": {
             "category": "error-handling",
             "confidence": "medium",
-            "groupId": "group-26f40bd11c8b96b541374822f06fa692",
-            "relatedIds": [
-              "26f40bd11c8b96b541374822f06fa692"
-            ],
             "remediation": "Return a `Result` with a typed contract error instead of panicking, so callers can handle failure. Replace `unwrap`/`expect` on fallible operations with `?`, `unwrap_or`, `unwrap_or_default`, or explicit matching.",
             "severity": "low"
           },
@@ -10224,10 +10458,6 @@
           "properties": {
             "category": "error-handling",
             "confidence": "medium",
-            "groupId": "group-4c1b130b1c40c0851bcc360e2ee36abe",
-            "relatedIds": [
-              "cce83633f0bb46623afc178954a61223"
-            ],
             "remediation": "Return a `Result` with a typed contract error instead of panicking, so callers can handle failure. Replace `unwrap`/`expect` on fallible operations with `?`, `unwrap_or`, `unwrap_or_default`, or explicit matching.",
             "severity": "low"
           },
