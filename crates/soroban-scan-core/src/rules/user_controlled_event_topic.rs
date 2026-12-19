@@ -10,6 +10,7 @@ use crate::category::Category;
 use crate::confidence::Confidence;
 use crate::context::AnalysisContext;
 use crate::finding::Finding;
+use crate::imports::ImportMap;
 use crate::rule::{Rule, RuleMetadata};
 use crate::severity::Severity;
 
@@ -51,17 +52,46 @@ struct TopicFact {
 
 struct PublishVisitor<'a> {
     caller_params: &'a BTreeSet<String>,
+    imports: &'a ImportMap,
     publishes: Vec<TopicFact>,
+}
+
+/// Returns true when `expr` is a Soroban events receiver, such as `env.events()`,
+/// or a call/path that resolves through imports to Soroban's `events` API.
+fn is_soroban_events_receiver(expr: &syn::Expr, imports: &ImportMap) -> bool {
+    match expr {
+        syn::Expr::MethodCall(call) => call.method == "events" && call.args.is_empty(),
+        syn::Expr::Call(call) => {
+            if let syn::Expr::Path(path) = call.func.as_ref() {
+                if path.qself.is_none() {
+                    let rendered = path.path.to_token_stream().to_string();
+                    let canonical = imports.canonicalize(&rendered);
+                    let normalized = canonical.replace(' ', "");
+                    if normalized == "soroban_sdk::events" || normalized.ends_with("::events") {
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+        syn::Expr::Path(path) => {
+            if path.qself.is_none() {
+                let rendered = path.path.to_token_stream().to_string();
+                let canonical = imports.canonicalize(&rendered);
+                let normalized = canonical.replace(' ', "");
+                return normalized.ends_with("::events");
+            }
+            false
+        }
+        syn::Expr::Paren(paren) => is_soroban_events_receiver(&paren.expr, imports),
+        syn::Expr::Group(group) => is_soroban_events_receiver(&group.expr, imports),
+        _ => false,
+    }
 }
 
 impl<'ast, 'a> Visit<'ast> for PublishVisitor<'a> {
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
-        let receiver = node
-            .receiver
-            .to_token_stream()
-            .to_string()
-            .to_ascii_lowercase();
-        if node.method == "publish" && receiver.contains("event") {
+        if node.method == "publish" && is_soroban_events_receiver(&node.receiver, self.imports) {
             if let Some(topics) = node.args.first() {
                 let params = referenced_params(topics, self.caller_params);
                 if !params.is_empty() {
@@ -134,6 +164,7 @@ impl Rule for UserControlledEventTopic {
                     .collect();
                 let mut visitor = PublishVisitor {
                     caller_params: &caller_params,
+                    imports: &source.imports,
                     publishes: Vec::new(),
                 };
                 visitor.visit_block(func.block);
@@ -269,5 +300,43 @@ mod tests {
             Box::new(UserControlledEventTopic),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn does_not_flag_non_event_receivers_containing_event() {
+        let findings = scan_rule(
+            r#"
+            use soroban_sdk::{contractimpl, contracttype, Address, Env};
+
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: Env, to: Address) {
+                    event_bus.publish(to);
+                    event_queue.publish(to);
+                    my_events.publish(to);
+                }
+            }
+            "#,
+            Box::new(UserControlledEventTopic),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn flags_events_called_through_aliased_import() {
+        let findings = scan_rule(
+            r#"
+            use soroban_sdk::{contractimpl, Address, Env as SorobanEnv};
+
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: SorobanEnv, to: Address) {
+                    SorobanEnv::events(&env).publish(to, 0);
+                }
+            }
+            "#,
+            Box::new(UserControlledEventTopic),
+        );
+        assert_eq!(findings.len(), 1);
     }
 }
