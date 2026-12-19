@@ -93,17 +93,12 @@ impl ImportMap {
             };
         }
 
-        // A path with more than one segment is already qualified (for example
-        // `soroban_sdk::Env` or `crate::storage::State`); leave it as written.
-        if segments.len() > 1 {
-            return Resolution::Resolved(segments.join("::"));
-        }
-
         if !self.glob_prefixes.is_empty() {
+            let joined = segments.join("::");
             let candidates: Vec<String> = self
                 .glob_prefixes
                 .iter()
-                .map(|prefix| format!("{prefix}::{first}"))
+                .map(|prefix| format!("{prefix}::{joined}"))
                 .collect();
             // Even a single glob is reported as ambiguous: a later glob (in
             // this file or a glob-re-exported module) could add another match.
@@ -306,10 +301,28 @@ mod tests {
     #[test]
     fn qualified_paths_are_left_as_written() {
         let map = imports("use soroban_sdk::Env as E;");
+        assert_eq!(map.canonicalize("soroban_sdk::Env"), "soroban_sdk::Env");
+        assert_eq!(map.resolve("soroban_sdk::Env"), Resolution::Unresolved);
+    }
+
+    #[test]
+    fn qualified_glob_paths_are_ambiguous() {
+        let map = imports("use soroban_sdk::*;");
         assert_eq!(
-            map.resolve("soroban_sdk::Env"),
-            Resolution::Resolved("soroban_sdk::Env".to_string())
+            map.resolve("token::Client"),
+            Resolution::Ambiguous(vec!["soroban_sdk::token::Client".to_string()])
         );
+        assert_eq!(map.canonicalize("token::Client"), "token::Client");
+        assert_eq!(
+            map.resolve("other::Thing"),
+            Resolution::Ambiguous(vec!["soroban_sdk::other::Thing".to_string()])
+        );
+    }
+
+    #[test]
+    fn qualified_paths_with_unknown_root_are_unresolved() {
+        let map = imports("use soroban_sdk::Env;");
+        assert_eq!(map.resolve("token::Client"), Resolution::Unresolved);
     }
 
     #[test]
