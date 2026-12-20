@@ -66,6 +66,15 @@ pub struct CallFact {
     pub arg_positions: Vec<(usize, usize)>,
     /// Rendered call text (may be truncated by consumers).
     pub text: String,
+    /// Exact receiver path segments, with local aliases resolved.
+    ///
+    /// For a method call these are the path/method segments of the receiver
+    /// expression (`env.logger().log(..)` yields `["env", "logger"]`). For a
+    /// function call these are the segments of the called path without the
+    /// final function name (`Address::random(..)` yields `["Address"]`). Rules
+    /// should match these segments exactly instead of substring-matching
+    /// `context`.
+    pub receiver_segments: Vec<String>,
 }
 
 impl CallFact {
@@ -647,6 +656,7 @@ struct FactsVisitor<'a> {
     client_vars: BTreeSet<String>,
     current_macro: Option<String>,
     current_constructor: Option<String>,
+    receiver_scopes: Vec<BTreeMap<String, Vec<String>>>,
 }
 
 impl<'a> FactsVisitor<'a> {
@@ -658,8 +668,79 @@ impl<'a> FactsVisitor<'a> {
             client_vars: BTreeSet::new(),
             current_macro: None,
             current_constructor: None,
+            receiver_scopes: Vec::new(),
         }
     }
+
+    fn lookup_alias(&self, name: &str) -> Option<&[String]> {
+        self.receiver_scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name).map(Vec::as_slice))
+    }
+
+    fn record_alias(&mut self, name: String, segments: Vec<String>) {
+        if let Some(scope) = self.receiver_scopes.last_mut() {
+            scope.insert(name, segments);
+        }
+    }
+
+    fn receiver_segments_of(&self, expr: &syn::Expr) -> Vec<String> {
+        match expr {
+            syn::Expr::Path(path) => {
+                if let Some(ident) = path.path.get_ident() {
+                    if let Some(segments) = self.lookup_alias(&ident.to_string()) {
+                        return segments.to_vec();
+                    }
+                }
+                let rendered = self
+                    .imports
+                    .canonicalize(&path.path.to_token_stream().to_string());
+                path_segments(&rendered)
+            }
+            syn::Expr::MethodCall(call) => {
+                let mut segments = self.receiver_segments_of(&call.receiver);
+                segments.push(call.method.to_string());
+                segments
+            }
+            syn::Expr::Field(field) => {
+                let mut segments = self.receiver_segments_of(&field.base);
+                if let syn::Member::Named(ident) = &field.member {
+                    segments.push(ident.to_string());
+                }
+                segments
+            }
+            syn::Expr::Reference(expr) => self.receiver_segments_of(&expr.expr),
+            syn::Expr::Paren(expr) => self.receiver_segments_of(&expr.expr),
+            syn::Expr::Group(expr) => self.receiver_segments_of(&expr.expr),
+            syn::Expr::Try(expr) => self.receiver_segments_of(&expr.expr),
+            syn::Expr::Await(expr) => self.receiver_segments_of(&expr.base),
+            syn::Expr::Index(expr) => self.receiver_segments_of(&expr.expr),
+            syn::Expr::Call(call) => match &*call.func {
+                syn::Expr::Path(path) => {
+                    let rendered = self
+                        .imports
+                        .canonicalize(&path.path.to_token_stream().to_string());
+                    let mut segments = path_segments(&rendered);
+                    segments.pop();
+                    segments
+                }
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Splits a rendered path into trimmed segments.
+fn path_segments(path: &str) -> Vec<String> {
+    path.trim()
+        .trim_start_matches("::")
+        .split("::")
+        .map(str::trim)
+        .filter(|segment| !segment.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 fn span_line_col<T: Spanned>(node: &T) -> (usize, usize) {
@@ -695,6 +776,12 @@ fn render_args(
 }
 
 impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
+    fn visit_block(&mut self, node: &'ast syn::Block) {
+        self.receiver_scopes.push(BTreeMap::new());
+        visit::visit_block(self, node);
+        self.receiver_scopes.pop();
+    }
+
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
         let (line, column) = span_line_col(node);
         let span = node.span().byte_range();
@@ -708,6 +795,7 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
             .as_ref()
             .is_some_and(|name| self.client_vars.contains(name));
         let (args, arg_positions) = render_args(&node.args);
+        let receiver_segments = self.receiver_segments_of(&node.receiver);
         let fact = CallFact {
             name: node.method.to_string(),
             context: self
@@ -721,6 +809,7 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
             args,
             arg_positions,
             text: truncate(&node.to_token_stream().to_string(), 160),
+            receiver_segments,
         };
         if is_client_call {
             self.facts.client_calls.push(fact.clone());
@@ -751,6 +840,8 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
             if init_text.contains("storage") && init_text.contains("get") {
                 self.facts.storage_vars.insert(pattern.ident.to_string());
             }
+            let segments = self.receiver_segments_of(&init.expr);
+            self.record_alias(pattern.ident.to_string(), segments);
         }
         visit::visit_local(self, node);
     }
@@ -784,6 +875,11 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
                 args,
                 arg_positions,
                 text: truncate(&node.to_token_stream().to_string(), 160),
+                receiver_segments: {
+                    let mut segments = path_segments(&context);
+                    segments.pop();
+                    segments
+                },
             });
         }
         visit::visit_expr_call(self, node);
