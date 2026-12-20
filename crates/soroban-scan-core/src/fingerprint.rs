@@ -13,6 +13,10 @@
 //! - [`FingerprintStrategy::PathIndependent`] omits the file path so findings
 //!   survive file renames and moves. Omitting the path increases the chance of
 //!   collisions between identical findings in different files.
+//!
+//! Non-default strategies hash the strategy name as a domain separator and
+//! encode absent fields explicitly, so different strategies never produce the
+//! same digest for the same finding (for example when a column is unknown).
 
 use std::fmt;
 use std::path::Path;
@@ -116,12 +120,14 @@ impl FingerprintStrategy {
             // Reuse the historical implementation so the default is unchanged.
             FingerprintStrategy::RuleFileEvidence => fingerprint_of(rule_id, file, evidence),
             FingerprintStrategy::RuleFileLineEvidence => {
-                hash_parts(rule_id, Some(file), Some(line), None, evidence)
+                hash_parts(self, rule_id, Some(file), Some(line), None, evidence)
             }
             FingerprintStrategy::RuleFileLineColumnEvidence => {
-                hash_parts(rule_id, Some(file), Some(line), column, evidence)
+                hash_parts(self, rule_id, Some(file), Some(line), column, evidence)
             }
-            FingerprintStrategy::PathIndependent => hash_parts(rule_id, None, None, None, evidence),
+            FingerprintStrategy::PathIndependent => {
+                hash_parts(self, rule_id, None, None, None, evidence)
+            }
         }
     }
 }
@@ -141,6 +147,7 @@ impl FromStr for FingerprintStrategy {
 }
 
 fn hash_parts(
+    strategy: FingerprintStrategy,
     rule_id: &str,
     file: Option<&Path>,
     line: Option<usize>,
@@ -148,23 +155,31 @@ fn hash_parts(
     evidence: &str,
 ) -> String {
     let mut hasher = Sha256::new();
+    hasher.update(b"soroban-scan-fingerprint\0");
+    hasher.update(strategy.as_str().as_bytes());
+    hasher.update(b"\0");
     hasher.update(rule_id.as_bytes());
     hasher.update(b"\0");
-    if let Some(file) = file {
-        hasher.update(file.to_string_lossy().replace('\\', "/").as_bytes());
-        hasher.update(b"\0");
-    }
-    if let Some(line) = line {
-        hasher.update(line.to_string().as_bytes());
-        hasher.update(b"\0");
-    }
-    if let Some(column) = column {
-        hasher.update(column.to_string().as_bytes());
-        hasher.update(b"\0");
-    }
+    hash_optional(
+        &mut hasher,
+        file.map(|path| path.to_string_lossy().replace('\\', "/")),
+    );
+    hash_optional(&mut hasher, line.map(|line| line.to_string()));
+    hash_optional(&mut hasher, column.map(|column| column.to_string()));
     hasher.update(normalize_evidence(evidence).as_bytes());
     let digest = hasher.finalize();
     hex::encode(&digest[..16])
+}
+
+fn hash_optional(hasher: &mut Sha256, value: Option<String>) {
+    match value {
+        Some(value) => {
+            hasher.update(b"1");
+            hasher.update(value.as_bytes());
+        }
+        None => hasher.update(b"0"),
+    }
+    hasher.update(b"\0");
 }
 
 #[cfg(test)]
@@ -237,6 +252,34 @@ mod tests {
             2,
         );
         assert_ne!(column, column_shifted);
+    }
+
+    #[test]
+    fn strategies_differ_when_column_is_unknown() {
+        let line = FingerprintStrategy::RuleFileLineEvidence.compute(
+            "SS-001",
+            Path::new("src/lib.rs"),
+            10,
+            None,
+            "missing require_auth",
+        );
+        let column_unknown = FingerprintStrategy::RuleFileLineColumnEvidence.compute(
+            "SS-001",
+            Path::new("src/lib.rs"),
+            10,
+            None,
+            "missing require_auth",
+        );
+        let column_known = FingerprintStrategy::RuleFileLineColumnEvidence.compute(
+            "SS-001",
+            Path::new("src/lib.rs"),
+            10,
+            Some(7),
+            "missing require_auth",
+        );
+        assert_ne!(line, column_unknown);
+        assert_ne!(column_unknown, column_known);
+        assert_ne!(line, column_known);
     }
 
     #[test]

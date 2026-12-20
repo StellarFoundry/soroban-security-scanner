@@ -144,7 +144,10 @@ as `mode = "soroban"` in `soroban-scan.toml`.
 Only `wasm32*` targets are understood. When an explicit target is configured,
 dependencies scoped to a different target are removed before rule evaluation,
 so a host-only dependency cannot produce a false Soroban dependency finding in
-a wasm build. An explicit non-wasm target emits a `TARGET-001` warning saying
+a wasm build. Composite `cfg(any(...))`, `cfg(all(...))`, and `cfg(not(...))`
+expressions are evaluated against the configured target; unrecognized cfg
+predicates are kept rather than guessed away. An explicit non-wasm target emits
+a `TARGET-001` warning saying
 that target analysis is unsupported; a detected wasm32 target emits an
 informational `TARGET-002`. The scanner never builds, runs, or invokes `cargo`
 on the scanned project.
