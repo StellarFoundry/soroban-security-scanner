@@ -39,9 +39,11 @@ fixture. It asserts that:
 
 - the fixture is classified as `confirmed_soroban`;
 - the pinned version is detected in `project.soroban_sdk_versions`;
-- the SS-001 (missing authorization) and SS-008 (unchecked arithmetic) findings
-  are still reported; and
-- no `SDK-001` warning is emitted for a supported version.
+- the supported fixtures still report SS-001 (missing authorization) and SS-008
+  (unchecked arithmetic), while the minimal unsupported fixtures still report
+  SS-001;
+- no `SDK-001` warning is emitted for a supported version; and
+- `SDK-001` is emitted for every unsupported version in the matrix.
 
 | SDK version | Fixture | Status |
 | ----------- | ------- | ------ |

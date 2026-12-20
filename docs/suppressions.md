@@ -97,10 +97,11 @@ The rule id comes from the diagnostic and the reason is a **required
 placeholder**, not a real justification: a suppression is never created
 silently, and the inserted comment is visible in the editor and in the diff.
 Replace the placeholder with the actual reason before committing. The action is
-skipped when the document already contains a directive for that rule (or for
-`all`), and only scanner diagnostics are eligible: configuration and truncation
-diagnostics cannot be suppressed this way. The server returns a `WorkspaceEdit`
-and never writes files itself.
+skipped when a directive attached to the diagnostic's line or enclosing item
+already suppresses that rule (or `all`); directives for other rules or distant
+lines do not hide it. Only scanner diagnostics are eligible: configuration and
+truncation diagnostics cannot be suppressed this way. The server returns a
+`WorkspaceEdit` and never writes files itself.
 
 ## Reporting
 
