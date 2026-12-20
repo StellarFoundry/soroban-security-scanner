@@ -167,7 +167,6 @@ impl ServerState {
         let due: Vec<String> = self
             .pending
             .iter()
-            .filter(|(uri, pending)| pending.due <= now && !self.inflight.contains_key(*uri))
             .filter(|(uri, pending)| {
                 pending.due <= now
                     && self
@@ -268,8 +267,7 @@ impl ServerState {
         for (uri, pending) in &self.pending {
             let deadline = match self.inflight.get(uri) {
                 Some(active) if !active.timed_out => active.started + self.limits.analysis_timeout,
-                Some(_) => continue,
-                None => pending.due,
+                Some(_) | None => pending.due,
             };
             next = Some(next.map_or(deadline, |current| current.min(deadline)));
         }
@@ -1485,5 +1483,51 @@ impl Vault {
 
         let all = "// soroban-scan: ignore all -- generated file\npub fn set() {}\n";
         assert_eq!(code_actions("file:///vault.rs", all, &params), json!([]));
+    }
+
+    #[test]
+    fn timed_out_analysis_allows_a_new_generation_and_ignores_late_results() {
+        let mut state = ServerState::new(
+            Arc::new(RuleRegistry::with_default_rules()),
+            Limits::default(),
+        );
+        let uri = "file:///timeout.rs".to_string();
+        state
+            .documents
+            .insert(uri.clone(), "fn a() {}\n".to_string());
+        state.pending.insert(
+            uri.clone(),
+            PendingAnalysis {
+                generation: 1,
+                due: Instant::now(),
+            },
+        );
+        state.inflight.insert(
+            uri.clone(),
+            InFlightAnalysis {
+                generation: 0,
+                started: Instant::now(),
+                timed_out: true,
+            },
+        );
+        let (events, _receiver) = mpsc::channel();
+        let mut writer = Vec::new();
+
+        state.start_due(&mut writer, &events).unwrap();
+
+        let active = state.inflight.get(&uri).expect("new in-flight analysis");
+        assert_eq!(active.generation, 1);
+        assert!(!active.timed_out);
+
+        let late = AnalysisResult {
+            uri: uri.clone(),
+            generation: 0,
+            diagnostics: vec![json!({ "code": "STALE" })],
+        };
+        state.handle_result(&mut writer, late).unwrap();
+
+        let active = state.inflight.get(&uri).expect("new entry retained");
+        assert_eq!(active.generation, 1);
+        assert!(writer.is_empty());
     }
 }

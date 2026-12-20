@@ -194,6 +194,17 @@ class StatusGateTests(unittest.TestCase):
         payload = self.payload(gate("success"))
         self.assertEqual(payload["conclusion"], "success")
 
+    def test_success_gate_does_not_emit_failure_annotation_for_existing_finding(self):
+        existing = finding(severity="high")
+        existing["baseline_status"] = "existing"
+        payload = self.payload(gate("success"), findings=[existing])
+        self.assertEqual(payload["conclusion"], "success")
+        self.assertEqual(payload["output"]["title"], "Policy gate success")
+        self.assertIn("**Policy gate success**", payload["output"]["summary"])
+        annotations = payload["output"]["annotations"]
+        self.assertEqual(len(annotations), 1)
+        self.assertNotEqual(annotations[0]["annotation_level"], "failure")
+
     def test_neutral_gate_is_published_as_neutral(self):
         payload = self.payload(gate("neutral"), findings=[])
         self.assertEqual(payload["conclusion"], "neutral")
