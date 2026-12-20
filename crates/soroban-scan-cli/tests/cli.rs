@@ -3003,6 +3003,57 @@ fn policy_file_applies_thresholds_and_reports_effective_policy() {
 }
 
 #[test]
+fn policy_fail_on_matches_library_apply_for_none_and_severity() {
+    let cases = [
+        ("none", None, "none", 0),
+        (
+            "high",
+            Some(soroban_scan_core::severity::Severity::High),
+            "high",
+            1,
+        ),
+    ];
+    for (fail_on, expected, label, expected_code) in cases {
+        let policy_path = std::env::temp_dir().join(format!(
+            "soroban-policy-fail-on-{}-{fail_on}.toml",
+            std::process::id()
+        ));
+        std::fs::write(
+            &policy_path,
+            format!("schema_version = 1\nfail_on = \"{fail_on}\"\n"),
+        )
+        .unwrap();
+
+        let document = soroban_scan_core::policy::PolicyDocument::load(&policy_path).unwrap();
+        let mut config = soroban_scan_core::config::ScanConfig::default();
+        let resolved = document.apply(&mut config).unwrap();
+        assert_eq!(resolved, expected, "library threshold for {fail_on}");
+        assert_eq!(config.fail_on, expected, "config threshold for {fail_on}");
+
+        let policy_arg = policy_path.to_str().unwrap();
+        let out = run(&[
+            "scan",
+            fixture("corpus/SS-001").to_str().unwrap(),
+            "--no-config",
+            "--policy-file",
+            policy_arg,
+            "--format",
+            "json",
+        ]);
+        assert_eq!(out.code, expected_code, "stderr: {}", out.stderr);
+        assert!(
+            out.stderr
+                .contains(&format!("effective policy: fail_on={label}")),
+            "stderr: {}",
+            out.stderr
+        );
+        let value: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(value["effective_config"]["fail_on"], label);
+        std::fs::remove_file(policy_path).ok();
+    }
+}
+
+#[test]
 fn changed_since_scans_only_changed_rust_files() {
     let dir = std::env::temp_dir().join(format!("soroban-scan-changed-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

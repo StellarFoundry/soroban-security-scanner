@@ -39,6 +39,10 @@ min_severity = "info"
 # Minimum confidence to report: low, medium, high
 min_confidence = "low"
 
+# Fail threshold for the exit and status gate: none, info, low, medium, high,
+# critical. `none` disables the gate; defaults to `high`.
+fail_on = "high"
+
 # Project analysis mode: soroban (default), generic, or auto. Generic skips
 # Soroban-only rules and is opt-in; auto uses it only for plain Rust projects.
 mode = "soroban"
@@ -124,6 +128,7 @@ max_output_tokens = 1024
 | ----- | ---- | ------- | ------- |
 | `min_severity` | severity | `info` | Minimum severity to report. |
 | `min_confidence` | confidence | `low` | Minimum confidence to report. |
+| `fail_on` | `none`, severity | `high` | Findings at or above this severity fail the run and status gate. `none` disables the gate. |
 | `mode` | `soroban`, `generic`, `auto` | `soroban` | Project analysis mode. `generic` is opt-in and skips Soroban-only rules; `auto` selects it only for plain Rust projects. |
 | `exclude` | array of globs | `[]` | Paths excluded from discovery. |
 | `exclude_tests` | bool | `false` | Skip `#[cfg(test)]` items and directories named `tests`. |

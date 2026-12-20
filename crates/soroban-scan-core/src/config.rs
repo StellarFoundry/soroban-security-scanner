@@ -446,6 +446,46 @@ pub struct TrustedKeyConfig {
     pub revocation_reason: Option<String>,
 }
 
+fn default_fail_on() -> Option<Severity> {
+    Some(Severity::High)
+}
+
+mod fail_on_serde {
+    use super::*;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S>(value: &Option<Severity>, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match value {
+            Some(severity) => serializer.serialize_str(severity.as_str()),
+            None => serializer.serialize_str("none"),
+        }
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<Option<Severity>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = Option::<String>::deserialize(deserializer)?;
+        match value {
+            None => Ok(None),
+            Some(value) => {
+                let value = value.trim();
+                if value.eq_ignore_ascii_case("none") {
+                    Ok(None)
+                } else {
+                    value
+                        .parse::<Severity>()
+                        .map(Some)
+                        .map_err(serde::de::Error::custom)
+                }
+            }
+        }
+    }
+}
+
 /// Complete scan configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -454,6 +494,10 @@ pub struct ScanConfig {
     pub min_severity: Severity,
     /// Minimum confidence to report.
     pub min_confidence: Confidence,
+    /// Fail threshold for the exit and status gate. Findings at or above this
+    /// severity fail the run; `None` disables the gate (`fail_on = "none"`).
+    #[serde(default = "default_fail_on", with = "fail_on_serde")]
+    pub fail_on: Option<Severity>,
     /// Project analysis mode. Defaults to the Soroban rule set.
     pub mode: AnalysisMode,
     /// Read Cargo target configuration and adjust and filter target-scoped
@@ -501,6 +545,7 @@ impl Default for ScanConfig {
         ScanConfig {
             min_severity: Severity::Info,
             min_confidence: Confidence::Low,
+            fail_on: default_fail_on(),
             mode: AnalysisMode::Soroban,
             target_analysis: false,
             unsupported_syntax: false,
@@ -609,6 +654,16 @@ mod tests {
         assert_eq!(config.min_severity, Severity::Info);
         assert_eq!(config.min_confidence, Confidence::Low);
         assert!(!config.follow_symlinks);
+    }
+
+    #[test]
+    fn fail_on_defaults_to_high_and_accepts_none() {
+        assert_eq!(ScanConfig::default().fail_on, Some(Severity::High));
+        let none = ScanConfig::from_toml("fail_on = \"none\"\n").unwrap();
+        assert_eq!(none.fail_on, None);
+        let critical = ScanConfig::from_toml("fail_on = \"critical\"\n").unwrap();
+        assert_eq!(critical.fail_on, Some(Severity::Critical));
+        assert!(ScanConfig::from_toml("fail_on = \"sometimes\"\n").is_err());
     }
 
     #[test]

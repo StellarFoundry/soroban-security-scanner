@@ -171,6 +171,10 @@
           "type": "string",
           "enum": ["low", "medium", "high"]
         },
+        "fail_on": {
+          "type": "string",
+          "enum": ["none", "info", "low", "medium", "high", "critical"]
+        },
         "exclude": { "type": "array", "items": { "type": "string" } },
         "follow_symlinks": { "type": "boolean" },
         "rules": {

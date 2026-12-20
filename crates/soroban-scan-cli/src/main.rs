@@ -252,6 +252,10 @@ impl FailOnArg {
         }
     }
 
+    fn from_threshold(threshold: Option<Severity>) -> Self {
+        threshold.map_or(FailOnArg::None, FailOnArg::from_severity)
+    }
+
     fn label(self) -> &'static str {
         match self {
             FailOnArg::None => "none",
@@ -1043,20 +1047,14 @@ fn run_scan(args: ScanArgs, registry: &RuleRegistry) -> CliResult<u8> {
         None
     };
     if let Some(policy) = &policy {
-        policy.apply(&mut config);
+        let _ = policy
+            .apply(&mut config)
+            .map_err(|error| CliError::Usage(error.to_string()))?;
     }
-    // `fail_on = "none"` in the policy disables the gate; it must not fall
-    // through to the built-in `high` default like an absent `fail_on` does.
-    let policy_fail_on = match &policy {
-        Some(policy) if policy.fail_on.is_some() => Some(
-            policy
-                .fail_threshold()
-                .map_err(|error| CliError::Usage(error.to_string()))?
-                .map_or(FailOnArg::None, FailOnArg::from_severity),
-        ),
-        _ => None,
-    };
-    let effective_fail_on = args.fail_on.or(policy_fail_on).unwrap_or(FailOnArg::High);
+    if let Some(fail_on) = args.fail_on {
+        config.fail_on = fail_on.threshold();
+    }
+    let effective_fail_on = FailOnArg::from_threshold(config.fail_on);
 
     if let Some(severity) = args.min_severity {
         config.min_severity = severity;
