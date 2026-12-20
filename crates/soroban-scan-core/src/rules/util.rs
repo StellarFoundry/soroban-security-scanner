@@ -66,6 +66,9 @@ pub struct CallFact {
     pub arg_positions: Vec<(usize, usize)>,
     /// Rendered call text (may be truncated by consumers).
     pub text: String,
+    /// Whether the call appears inside a closure body, i.e. deferred execution
+    /// whose lexical offset does not describe when it runs.
+    pub in_closure: bool,
 }
 
 impl CallFact {
@@ -647,6 +650,7 @@ struct FactsVisitor<'a> {
     client_vars: BTreeSet<String>,
     current_macro: Option<String>,
     current_constructor: Option<String>,
+    closure_depth: usize,
 }
 
 impl<'a> FactsVisitor<'a> {
@@ -658,6 +662,7 @@ impl<'a> FactsVisitor<'a> {
             client_vars: BTreeSet::new(),
             current_macro: None,
             current_constructor: None,
+            closure_depth: 0,
         }
     }
 }
@@ -721,6 +726,7 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
             args,
             arg_positions,
             text: truncate(&node.to_token_stream().to_string(), 160),
+            in_closure: self.closure_depth > 0,
         };
         if is_client_call {
             self.facts.client_calls.push(fact.clone());
@@ -784,6 +790,7 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
                 args,
                 arg_positions,
                 text: truncate(&node.to_token_stream().to_string(), 160),
+                in_closure: self.closure_depth > 0,
             });
         }
         visit::visit_expr_call(self, node);
@@ -893,6 +900,12 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
             });
         }
         visit::visit_expr_binary(self, node);
+    }
+
+    fn visit_expr_closure(&mut self, node: &'ast syn::ExprClosure) {
+        self.closure_depth += 1;
+        visit::visit_expr_closure(self, node);
+        self.closure_depth -= 1;
     }
 
     fn visit_expr_unsafe(&mut self, node: &'ast syn::ExprUnsafe) {
