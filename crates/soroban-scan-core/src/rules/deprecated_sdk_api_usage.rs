@@ -81,7 +81,12 @@ impl Rule for DeprecatedSdkApiUsage {
                     if call.name != api.method {
                         continue;
                     }
-                    if !api.receiver.is_empty() && !call.context.contains(api.receiver) {
+                    if !api.receiver.is_empty()
+                        && !call
+                            .receiver_segments
+                            .last()
+                            .is_some_and(|segment| segment == api.receiver)
+                    {
                         continue;
                     }
                     let location = location_for(ctx, source, call.line, call.column);
@@ -134,6 +139,148 @@ mod tests {
             Box::new(DeprecatedSdkApiUsage),
         );
         assert_eq!(findings.len(), 2);
+    }
+
+    #[test]
+    fn rejects_substring_receiver_false_positives() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: Env) {
+                    my_env.budget();
+                    logger_handle.log("ordinary");
+                }
+            }
+            "#,
+            Box::new(DeprecatedSdkApiUsage),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn flags_logger_alias_from_env_logger() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: Env) {
+                    let l = env.logger();
+                    l.log("deprecated through alias");
+                }
+            }
+            "#,
+            Box::new(DeprecatedSdkApiUsage),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-036");
+    }
+
+    #[test]
+    fn flags_chained_logger_alias() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: Env) {
+                    let l = env.logger();
+                    let m = l;
+                    m.log("deprecated through chained alias");
+                }
+            }
+            "#,
+            Box::new(DeprecatedSdkApiUsage),
+        );
+        assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn does_not_treat_unrelated_local_as_logger() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: Env) {
+                    let l = helper(&env);
+                    l.log("ordinary");
+                }
+            }
+            "#,
+            Box::new(DeprecatedSdkApiUsage),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn flags_fully_qualified_address_random() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: Env) {
+                    let _ = soroban_sdk::Address::random(&env);
+                }
+            }
+            "#,
+            Box::new(DeprecatedSdkApiUsage),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-036");
+    }
+
+    #[test]
+    fn rejects_deprecated_method_on_unrelated_receiver_chain() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: Env) {
+                    env.other().budget();
+                }
+            }
+            "#,
+            Box::new(DeprecatedSdkApiUsage),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn rejects_shadowed_logger_alias() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: Env) {
+                    let l = env.logger();
+                    let l = helper(&env);
+                    l.log("ordinary");
+                }
+            }
+            "#,
+            Box::new(DeprecatedSdkApiUsage),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn alias_is_scoped_to_its_block() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn entry(env: Env) {
+                    {
+                        let l = env.logger();
+                        l.log("deprecated through scoped alias");
+                    }
+                    let l = helper(&env);
+                    l.log("ordinary");
+                }
+            }
+            "#,
+            Box::new(DeprecatedSdkApiUsage),
+        );
+        assert_eq!(findings.len(), 1);
     }
 
     #[test]
