@@ -109,7 +109,7 @@ pub fn render_markdown(rows: &[CorpusCoverageRow]) -> String {
     for row in rows {
         out.push_str(&format!(
             "| {} | {} | {} | {} | {} | {} |\n",
-            row.rule_id,
+            crate::report::escape_markdown(&row.rule_id),
             row.positives,
             row.negatives,
             if row.documented { "yes" } else { "no" },

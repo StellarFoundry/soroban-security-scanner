@@ -412,7 +412,10 @@ pub fn render_markdown(report: &MetricsReport) -> String {
         report.schema_version
     ));
     out.push_str(&format!("- **Tool:** {}\n", report.tool));
-    out.push_str(&format!("- **Corpus:** `{}`\n", report.corpus));
+    out.push_str(&format!(
+        "- **Corpus:** `{}`\n",
+        super::escape_markdown(&report.corpus)
+    ));
     out.push_str(&format!("- **Rules covered:** {}\n", report.totals.rules));
     out.push_str(&format!("- **Findings:** {}\n\n", report.totals.findings));
 
@@ -434,7 +437,7 @@ pub fn render_markdown(report: &MetricsReport) -> String {
     for rule in &report.rules {
         out.push_str(&format!(
             "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
-            rule.rule_id,
+            super::escape_markdown(&rule.rule_id),
             rule.findings,
             rule.true_positives,
             rule.false_positives,
@@ -444,7 +447,7 @@ pub fn render_markdown(report: &MetricsReport) -> String {
             rule.negative_fixtures,
             rule.ambiguous_fixtures,
             rule.runtime_micros,
-            rule.status
+            super::escape_markdown(&rule.status)
         ));
     }
 
