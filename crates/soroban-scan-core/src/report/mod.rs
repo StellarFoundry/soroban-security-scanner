@@ -622,13 +622,18 @@ fn suppression_reports(outcome: &ScanOutcome) -> Vec<SuppressionJson> {
         .iter()
         .map(|suppression| {
             let file = suppression.file_label();
+            let rules = suppression.targets.label();
             let applied = outcome.suppressed.iter().any(|item| {
-                item.suppression.file == file && item.suppression.line == suppression.line
+                item.suppression.source == SuppressionSource::Inline
+                    && item.suppression.file == file
+                    && item.suppression.line == suppression.line
+                    && item.suppression.rules == rules
+                    && suppression.targets.matches(&item.finding.rule_id)
             });
             SuppressionJson {
                 file,
                 line: suppression.line,
-                rules: suppression.targets.label(),
+                rules,
                 reason: suppression.reason.clone(),
                 start_line: suppression.start_line,
                 end_line: suppression.end_line,
@@ -2208,6 +2213,39 @@ mod tests {
         assert_eq!(value["stats"]["findings_suppressed"], 0);
         assert_eq!(value["suppressions"][0]["applied"], false);
         assert_eq!(value["findings"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn json_report_does_not_mark_inline_directive_applied_by_config_suppression() {
+        let src = "fn a() {} // soroban-scan: ignore SS-002\n";
+        let mut registry = RuleRegistry::new();
+        let meta = crate::rule::RuleMetadata::new(
+            "SS-001",
+            "Configured rule",
+            "fixture rule",
+            crate::category::Category::Authorization,
+            Severity::High,
+            crate::confidence::Confidence::High,
+            "fix it",
+        );
+        registry
+            .register(Box::new(FixedLineRule { meta, line: 1 }))
+            .unwrap();
+        let config = ScanConfig {
+            suppressions: vec![crate::config::SuppressionRule {
+                path: "src/**".to_string(),
+                rule: "SS-001".to_string(),
+                reason: Some("accepted by configuration".to_string()),
+            }],
+            ..ScanConfig::default()
+        };
+        let outcome = engine::scan_source_str(src, "src/lib.rs", &config, &registry);
+        let value: serde_json::Value =
+            serde_json::from_str(&render_json(&outcome).unwrap()).unwrap();
+        assert_eq!(value["suppressions"][0]["rules"], "SS-002");
+        assert_eq!(value["suppressions"][0]["applied"], false);
+        assert_eq!(value["config_suppressions"][0]["applied"], true);
+        assert_eq!(value["suppressed"][0]["suppression"]["source"], "config");
     }
 
     #[test]
