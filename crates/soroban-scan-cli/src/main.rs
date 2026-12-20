@@ -10,7 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
@@ -35,6 +35,7 @@ use soroban_scan_core::policy::PolicyDocument;
 use soroban_scan_core::redaction;
 use soroban_scan_core::registry::RuleRegistry;
 use soroban_scan_core::report::{self, OutputFormat};
+use soroban_scan_core::service::RateLimitConfig;
 use soroban_scan_core::severity::Severity;
 use soroban_scan_core::status_gate::{self, GateInput};
 
@@ -396,6 +397,19 @@ struct ServeArgs {
     /// Ignore discovered configuration and use built-in defaults.
     #[arg(long, conflicts_with = "config")]
     no_config: bool,
+
+    /// Enable per-token rate limiting with this many requests per window.
+    ///
+    /// Also reads `SOROBAN_SCAN_RATE_LIMIT_REQUESTS`. Unset disables rate
+    /// limiting.
+    #[arg(long, value_name = "REQUESTS")]
+    rate_limit_requests: Option<u32>,
+
+    /// Rate-limit window in seconds (default 60).
+    ///
+    /// Also reads `SOROBAN_SCAN_RATE_LIMIT_WINDOW_SECS`.
+    #[arg(long, value_name = "SECONDS")]
+    rate_limit_window_secs: Option<u64>,
 }
 
 #[derive(Debug, Args)]
@@ -968,6 +982,55 @@ fn main() -> ExitCode {
     }
 }
 
+fn serve_rate_limit_config(args: &ServeArgs) -> CliResult<Option<RateLimitConfig>> {
+    let requests = match args.rate_limit_requests {
+        Some(value) => Some(value),
+        None => env_number("SOROBAN_SCAN_RATE_LIMIT_REQUESTS")?,
+    };
+    let window_secs = match args.rate_limit_window_secs {
+        Some(value) => Some(value),
+        None => env_number("SOROBAN_SCAN_RATE_LIMIT_WINDOW_SECS")?,
+    };
+    build_rate_limit_config(requests, window_secs).map_err(CliError::Usage)
+}
+
+fn env_number<T>(name: &str) -> CliResult<Option<T>>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Display,
+{
+    match std::env::var(name) {
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(_) => Err(CliError::Usage(format!("{name} is not valid UTF-8"))),
+        Ok(value) if value.trim().is_empty() => Ok(None),
+        Ok(value) => value
+            .trim()
+            .parse::<T>()
+            .map(Some)
+            .map_err(|error| CliError::Usage(format!("{name} must be a number: {error}"))),
+    }
+}
+
+fn build_rate_limit_config(
+    requests: Option<u32>,
+    window_secs: Option<u64>,
+) -> Result<Option<RateLimitConfig>, String> {
+    match (requests, window_secs) {
+        (None, None) => Ok(None),
+        (None, Some(_)) => Err(
+            "--rate-limit-window-secs / SOROBAN_SCAN_RATE_LIMIT_WINDOW_SECS requires \
+             --rate-limit-requests / SOROBAN_SCAN_RATE_LIMIT_REQUESTS"
+                .to_string(),
+        ),
+        (Some(0), _) => Err("rate limit requests must be greater than zero".to_string()),
+        (Some(_), Some(0)) => Err("rate limit window must be greater than zero".to_string()),
+        (Some(requests), window_secs) => Ok(Some(RateLimitConfig::per_window(
+            requests,
+            Duration::from_secs(window_secs.unwrap_or(60)),
+        ))),
+    }
+}
+
 fn run(cli: Cli) -> CliResult<u8> {
     let registry = RuleRegistry::with_default_rules();
     match cli.command {
@@ -978,7 +1041,8 @@ fn run(cli: Cli) -> CliResult<u8> {
         Command::Lsp => lsp::run(registry).map_err(CliError::Runtime),
         Command::Serve(args) => {
             let config = load_config(args.config.as_deref(), Path::new("."), !args.no_config)?;
-            server::run(args.bind, config, registry).map_err(CliError::Runtime)
+            let rate_limit = serve_rate_limit_config(&args)?;
+            server::run(args.bind, config, registry, rate_limit).map_err(CliError::Runtime)
         }
         Command::Scan(args) => run_scan(args, &registry),
         Command::Rules(args) => run_rules(args, &registry),
@@ -2654,6 +2718,28 @@ fn baseline_error(path: &Path, error: soroban_scan_core::error::ScanError) -> Cl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serve_rate_limit_config_is_opt_in_and_validated() {
+        assert_eq!(build_rate_limit_config(None, None), Ok(None));
+        assert_eq!(
+            build_rate_limit_config(Some(10), None),
+            Ok(Some(RateLimitConfig::per_window(
+                10,
+                Duration::from_secs(60)
+            )))
+        );
+        assert_eq!(
+            build_rate_limit_config(Some(10), Some(5)),
+            Ok(Some(RateLimitConfig::per_window(
+                10,
+                Duration::from_secs(5)
+            )))
+        );
+        assert!(build_rate_limit_config(None, Some(5)).is_err());
+        assert!(build_rate_limit_config(Some(0), Some(5)).is_err());
+        assert!(build_rate_limit_config(Some(10), Some(0)).is_err());
+    }
 
     #[test]
     fn paging_only_affects_large_terminal_output() {
