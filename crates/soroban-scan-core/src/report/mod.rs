@@ -112,6 +112,40 @@ pub fn render_with_baseline(
     }
 }
 
+/// Escapes source-derived text for safe interpolation into Markdown.
+///
+/// Escapes HTML-significant characters (`&`, `<`, `>`), Markdown punctuation
+/// that can open emphasis, links, headings, code spans, or table cells, and
+/// encodes line breaks so a crafted value cannot start a new heading, list
+/// item, or table row. Backticks are encoded as a numeric entity rather than a
+/// backslash escape so the result stays safe even inside an inline code span.
+pub(crate) fn escape_markdown(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '`' => escaped.push_str("&#96;"),
+            '*' => escaped.push_str("\\*"),
+            '_' => escaped.push_str("\\_"),
+            '[' => escaped.push_str("\\["),
+            ']' => escaped.push_str("\\]"),
+            '(' => escaped.push_str("\\("),
+            ')' => escaped.push_str("\\)"),
+            '#' => escaped.push_str("\\#"),
+            '|' => escaped.push_str("\\|"),
+            '\\' => escaped.push_str("\\\\"),
+            '\r' => escaped.push_str("&#13;"),
+            '\n' => escaped.push_str("&#10;"),
+            '\u{2028}' => escaped.push_str("&#8232;"),
+            '\u{2029}' => escaped.push_str("&#8233;"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
 /// Escapes text for XML element content and attributes.
 fn escape_xml(value: &str) -> String {
     value
@@ -1134,20 +1168,20 @@ pub fn render_markdown(outcome: &ScanOutcome) -> String {
     out.push_str(&format!("- **Tool:** {TOOL_NAME} {}\n", crate::VERSION));
     out.push_str(&format!(
         "- **Project:** `{}` ({})\n- **Mode:** {}\n",
-        outcome.project.root.display(),
+        escape_markdown(&outcome.project.root.display().to_string()),
         outcome.project.kind,
         outcome.stats.analysis_mode.as_str()
     ));
     out.push_str(&format!(
         "- **Detection:** {} ({}) -> {}\n",
-        outcome.project.detection.language,
+        escape_markdown(&outcome.project.detection.language),
         outcome.project.detection.confidence.as_str(),
-        outcome.project.detection.project_type
+        escape_markdown(&outcome.project.detection.project_type)
     ));
     if let Some(target) = &outcome.project.target {
         out.push_str(&format!(
             "- **Target:** `{}` (wasm32: {}, supported: {})\n",
-            target.requested.as_deref().unwrap_or("not configured"),
+            escape_markdown(target.requested.as_deref().unwrap_or("not configured")),
             target.wasm32,
             target.supported
         ));
@@ -1198,14 +1232,14 @@ pub fn render_markdown(outcome: &ScanOutcome) -> String {
         out.push_str("## Top rules\n\n");
         out.push_str("| Rule | Count |\n| ---- | ----- |\n");
         for (rule, count) in rule_counts(&outcome.findings) {
-            out.push_str(&format!("| {rule} | {count} |\n"));
+            out.push_str(&format!("| {} | {count} |\n", escape_markdown(&rule)));
         }
         out.push('\n');
 
         out.push_str("## Categories\n\n");
         out.push_str("| Category | Count |\n| -------- | ----- |\n");
         for (category, count) in category_counts(&outcome.findings) {
-            out.push_str(&format!("| {category} | {count} |\n"));
+            out.push_str(&format!("| {} | {count} |\n", escape_markdown(category)));
         }
         out.push('\n');
     }
@@ -1222,20 +1256,30 @@ pub fn render_markdown(outcome: &ScanOutcome) -> String {
     out.push_str("## Findings\n\n");
     append_markdown_truncation(outcome, &mut out);
     for finding in &outcome.findings {
-        out.push_str(&format!("### {} — {}\n\n", finding.rule_id, finding.title));
+        out.push_str(&format!(
+            "### {} — {}\n\n",
+            escape_markdown(&finding.rule_id),
+            escape_markdown(&finding.title)
+        ));
         out.push_str(&format!("- **Severity:** {}\n", finding.severity));
         out.push_str(&format!("- **Confidence:** {}\n", finding.confidence));
         out.push_str(&format!("- **Category:** {}\n", finding.category));
         out.push_str(&format!(
             "- **Location:** `{}`\n",
-            finding.location.display_label()
+            escape_markdown(&finding.location.display_label())
         ));
-        out.push_str(&format!("- **Evidence:** {}\n", finding.evidence));
-        out.push_str(&format!("- **Remediation:** {}\n", finding.remediation));
+        out.push_str(&format!(
+            "- **Evidence:** {}\n",
+            escape_markdown(&finding.evidence)
+        ));
+        out.push_str(&format!(
+            "- **Remediation:** {}\n",
+            escape_markdown(&finding.remediation)
+        ));
         if !finding.references.is_empty() {
             out.push_str("- **References:**\n");
             for reference in &finding.references {
-                out.push_str(&format!("  - <{reference}>\n"));
+                out.push_str(&format!("  - <{}>\n", escape_markdown(reference)));
             }
         }
         out.push('\n');
@@ -1269,37 +1313,39 @@ fn append_markdown_suppressed(outcome: &ScanOutcome, out: &mut String) {
         let by = match suppressed.suppression.source {
             SuppressionSource::Config => format!(
                 "configuration path `{}` (`rule {}`)",
-                suppressed.suppression.path.as_deref().unwrap_or("?"),
-                suppressed.suppression.rules
+                escape_markdown(suppressed.suppression.path.as_deref().unwrap_or("?")),
+                escape_markdown(&suppressed.suppression.rules)
             ),
             SuppressionSource::Waiver => format!(
                 "waiver for `{}` (`rule {}`, owner {}, expires {})",
-                suppressed.suppression.path.as_deref().unwrap_or("?"),
-                suppressed.suppression.rules,
-                suppressed.suppression.owner.as_deref().unwrap_or("?"),
-                suppressed.suppression.expires.as_deref().unwrap_or("?")
+                escape_markdown(suppressed.suppression.path.as_deref().unwrap_or("?")),
+                escape_markdown(&suppressed.suppression.rules),
+                escape_markdown(suppressed.suppression.owner.as_deref().unwrap_or("?")),
+                escape_markdown(suppressed.suppression.expires.as_deref().unwrap_or("?"))
             ),
             SuppressionSource::Inline => format!(
                 "`{}:{}` (`ignore {}`)",
-                display_suppression_file(&suppressed.suppression.file),
+                escape_markdown(&display_suppression_file(&suppressed.suppression.file)),
                 suppressed.suppression.line,
-                suppressed.suppression.rules
+                escape_markdown(&suppressed.suppression.rules)
             ),
         };
         out.push_str(&format!(
             "- **{}** `{}` at `{}` — suppressed by {}\n",
-            suppressed.finding.rule_id,
-            suppressed.finding.title,
-            suppressed.finding.location.display_label(),
+            escape_markdown(&suppressed.finding.rule_id),
+            escape_markdown(&suppressed.finding.title),
+            escape_markdown(&suppressed.finding.location.display_label()),
             by
         ));
         out.push_str(&format!(
             "  - Reason: {}\n",
-            suppressed
-                .suppression
-                .reason
-                .as_deref()
-                .unwrap_or("(none given)")
+            escape_markdown(
+                suppressed
+                    .suppression
+                    .reason
+                    .as_deref()
+                    .unwrap_or("(none given)")
+            )
         ));
     }
 
@@ -1310,12 +1356,12 @@ fn append_markdown_suppressed(outcome: &ScanOutcome, out: &mut String) {
         for suppression in &outcome.config_suppressions {
             out.push_str(&format!(
                 "| `{}` | {} | {} | {} | {} | {} |\n",
-                suppression.path,
-                suppression.rule,
+                escape_markdown(&suppression.path),
+                escape_markdown(&suppression.rule),
                 suppression.matched,
                 suppression.findings_suppressed,
                 suppression.applied,
-                suppression.reason.as_deref().unwrap_or("")
+                escape_markdown(suppression.reason.as_deref().unwrap_or(""))
             ));
         }
     }
@@ -1331,14 +1377,14 @@ fn append_markdown_suppressed(outcome: &ScanOutcome, out: &mut String) {
         for waiver in &outcome.waivers {
             out.push_str(&format!(
                 "| `{}` | {} | {} | {} | {} | {} | {} | {} |\n",
-                waiver.path,
-                waiver.rule,
-                waiver.owner,
-                waiver.expires,
+                escape_markdown(&waiver.path),
+                escape_markdown(&waiver.rule),
+                escape_markdown(&waiver.owner),
+                escape_markdown(&waiver.expires),
                 waiver.expired,
                 waiver.matched,
                 waiver.findings_suppressed,
-                waiver.reason
+                escape_markdown(&waiver.reason)
             ));
         }
     }
@@ -1646,14 +1692,13 @@ pub fn render_rule_list(metas: &[&RuleMetadata], format: OutputFormat) -> String
             out.push_str("| Rule | Title | Severity | Confidence | Category |\n");
             out.push_str("| ---- | ----- | -------- | ---------- | -------- |\n");
             for meta in metas {
+                let id = escape_markdown(meta.id);
                 out.push_str(&format!(
-                    "| [{}](detectors/{}.md) | {} | {} | {} | {} |\n",
-                    meta.id,
-                    meta.id,
-                    meta.title,
+                    "| [{id}](detectors/{id}.md) | {} | {} | {} | {} |\n",
+                    escape_markdown(meta.title),
                     meta.default_severity,
                     meta.default_confidence,
-                    meta.category
+                    escape_markdown(meta.category.as_str())
                 ));
             }
             out
@@ -1695,16 +1740,16 @@ pub fn render_rule_detail(meta: &RuleMetadata, format: OutputFormat) -> String {
         OutputFormat::Markdown => format!(
             "# {} — {}\n\n- **Severity:** {}\n- **Confidence:** {}\n- **Category:** {}\n\n\
 ## Description\n\n{}\n\n## Remediation\n\n{}\n\n## References\n\n{}\n",
-            meta.id,
-            meta.title,
+            escape_markdown(meta.id),
+            escape_markdown(meta.title),
             meta.default_severity,
             meta.default_confidence,
-            meta.category,
-            meta.description,
-            meta.remediation,
+            escape_markdown(meta.category.as_str()),
+            escape_markdown(meta.description),
+            escape_markdown(meta.remediation),
             meta.references
                 .iter()
-                .map(|r| format!("- <{r}>"))
+                .map(|r| format!("- <{}>", escape_markdown(r)))
                 .collect::<Vec<_>>()
                 .join("\n")
         ),
@@ -2278,6 +2323,192 @@ mod tests {
         assert!(text.contains("reviewed by the security team"));
     }
 
+    #[test]
+    fn markdown_escape_covers_html_markdown_and_newlines() {
+        assert_eq!(
+            escape_markdown("<script>alert(1)</script>"),
+            "&lt;script&gt;alert\\(1\\)&lt;/script&gt;"
+        );
+        assert_eq!(escape_markdown("a & b"), "a &amp; b");
+        assert_eq!(
+            escape_markdown("# h\n* `x` _y_ [z](w) | \\"),
+            "\\# h&#10;\\* &#96;x&#96; \\_y\\_ \\[z\\]\\(w\\) \\| \\\\"
+        );
+        assert_eq!(escape_markdown("a\r\nb"), "a&#13;&#10;b");
+    }
+
+    fn unescaped_pipe_count(line: &str) -> usize {
+        let mut count = 0;
+        let mut chars = line.chars();
+        while let Some(character) = chars.next() {
+            match character {
+                '\\' => {
+                    chars.next();
+                }
+                '|' => count += 1,
+                _ => {}
+            }
+        }
+        count
+    }
+
+    #[test]
+    fn markdown_report_escapes_source_and_suppression_text() {
+        let (mut outcome, _) = sample();
+        assert!(!outcome.findings.is_empty(), "fixture needs a finding");
+        let malicious_code =
+            "symbol_short!(\"x\")\r\n# INJECTED_EVIDENCE\n<script>alert(1)</script>\n\
+             <img src=x onerror=alert(2)>\n[click me](https://phish.test)\n\
+             `backtick` *bold* _em_ [a](b) # | \\";
+
+        outcome.project.root = std::path::PathBuf::from(
+            "proj\n# INJECTED_PROJECT <script>alert(1)</script> \
+             [evil](https://evil.test) `tick` | pipe",
+        );
+        outcome.project.detection.language =
+            "rust\n# INJECTED_LANG <img src=x onerror=alert(1)>".to_string();
+        outcome.project.detection.project_type =
+            "confirmed\n# INJECTED_TYPE [x](https://evil.test)".to_string();
+
+        let mut finding = outcome.findings[0].clone();
+        finding.rule_id = "SS-001\n# INJECTED_RULE <b>x</b> | `tick`".to_string();
+        finding.title = "Title\n# INJECTED_TITLE <img src=x onerror=alert(1)> \
+             [link](https://evil.test) `tick` | pipe"
+            .to_string();
+        finding.evidence = malicious_code.to_string();
+        finding.remediation =
+            "Fix\n## INJECTED_REMEDIATION\n<a href=\"javascript:alert(1)\">x</a> \
+             `x` [r](https://evil.test) |"
+                .to_string();
+        finding.references = vec![
+            "https://ok.test/ref\n# INJECTED_REF <script>alert(3)</script>".to_string(),
+            "[evil](https://evil.test)".to_string(),
+        ];
+        finding.location.file =
+            std::path::PathBuf::from("src/evil\n# INJECTED_PATH`tick`.rs | pipe");
+        outcome.findings = vec![finding.clone()];
+
+        let crafted_suppression = |source: SuppressionSource| SuppressionInfo {
+            file: "src/evil\n# INJECTED_SUPP_FILE`tick` | pipe.rs".to_string(),
+            line: 7,
+            rules: "SS-001\n# INJECTED_SUPP_RULES <script>x</script> |".to_string(),
+            reason: Some(
+                "reason\n# INJECTED_SUPP_REASON <img src=x onerror=alert(4)> \
+                 [x](https://evil.test) `tick` |"
+                    .to_string(),
+            ),
+            source,
+            path: Some("src/**\n# INJECTED_SUPP_PATH <script>x</script> |".to_string()),
+            owner: Some("owner\n# INJECTED_SUPP_OWNER <script>x</script>".to_string()),
+            expires: Some("2026-01-01\n# INJECTED_SUPP_EXPIRES |".to_string()),
+        };
+        outcome.suppressed = vec![
+            SuppressedFinding {
+                finding: finding.clone(),
+                suppression: crafted_suppression(SuppressionSource::Inline),
+            },
+            SuppressedFinding {
+                finding: finding.clone(),
+                suppression: crafted_suppression(SuppressionSource::Config),
+            },
+            SuppressedFinding {
+                finding: finding.clone(),
+                suppression: crafted_suppression(SuppressionSource::Waiver),
+            },
+        ];
+        outcome.config_suppressions = vec![ConfigSuppressionReport {
+            path: "src/**\n# INJECTED_CONFIG_PATH <script>alert(5)</script> |".to_string(),
+            rule: "SS-001\n# INJECTED_CONFIG_RULE |".to_string(),
+            reason: Some(
+                "cfg reason\n# INJECTED_CONFIG_REASON \
+                 <img src=x onerror=alert(5)> [x](https://evil.test) |"
+                    .to_string(),
+            ),
+            matched: 1,
+            findings_suppressed: 1,
+            applied: true,
+        }];
+        outcome.waivers = vec![WaiverReport {
+            path: "contracts/**\n# INJECTED_WAIVER_PATH <script>alert(6)</script> |".to_string(),
+            rule: "SS-001\n# INJECTED_WAIVER_RULE |".to_string(),
+            owner: "owner\n# INJECTED_WAIVER_OWNER <img src=x onerror=alert(6)> |".to_string(),
+            reason: "waiver reason\n# INJECTED_WAIVER_REASON [x](https://evil.test) `tick` |"
+                .to_string(),
+            expires: "2026-12-31\n# INJECTED_WAIVER_EXPIRES |".to_string(),
+            expired: false,
+            matched: 1,
+            findings_suppressed: 1,
+            applied: true,
+        }];
+
+        let markdown = render_markdown(&outcome);
+
+        assert!(markdown.contains("## Suppressed findings"));
+        assert!(markdown.contains("### Configured suppressions"));
+        assert!(markdown.contains("### Waivers"));
+
+        // No raw HTML or scriptable tags survive from any field.
+        for tag in ["<script", "<img", "<svg", "<iframe", "<a href", "<b>"] {
+            assert!(
+                !markdown.contains(tag),
+                "raw HTML tag {tag:?} survived in Markdown:\n{markdown}"
+            );
+        }
+        assert!(markdown.contains("&lt;script&gt;"));
+        assert!(markdown.contains("&lt;img"));
+        assert!(!markdown.contains('\r'), "raw carriage return survived");
+
+        // Newlines are encoded, so crafted values cannot start headings.
+        assert!(
+            markdown.contains("&#10;\\# INJECTED\\_EVIDENCE"),
+            "expected encoded evidence heading in:\n{markdown}"
+        );
+        assert!(
+            !markdown.contains("INJECTED_"),
+            "an unescaped injection marker survived in:\n{markdown}"
+        );
+        for line in markdown.lines() {
+            if let Some(heading) = line.strip_prefix('#') {
+                let heading = heading.trim_start_matches('#').trim_start();
+                assert!(
+                    !heading.starts_with("INJECTED"),
+                    "injected heading survived: {line}"
+                );
+            }
+        }
+
+        // Links, emphasis, backticks, and raw injected Markdown links do not
+        // survive; their escaped forms do.
+        for raw in ["[link](", "[click me](", "[evil](", "[x]("] {
+            assert!(
+                !markdown.contains(raw),
+                "raw Markdown link {raw:?} survived:\n{markdown}"
+            );
+        }
+        assert!(markdown.contains("\\[evil\\]\\(https://evil.test\\)"));
+        assert!(!markdown.contains("`backtick`"));
+        assert!(markdown.contains("&#96;backtick&#96;"));
+        assert!(markdown.contains("\\*bold\\*"));
+        assert!(markdown.contains("\\_em\\_"));
+
+        // Pipes in every table cell are escaped, keeping each table row with
+        // the same number of cells as its header.
+        assert!(markdown.contains("\\|"));
+        let mut expected_pipes: Option<usize> = None;
+        for line in markdown.lines() {
+            if line.starts_with('|') {
+                let pipes = unescaped_pipe_count(line);
+                if let Some(expected) = expected_pipes {
+                    assert_eq!(pipes, expected, "table row broke its column count: {line}");
+                } else {
+                    expected_pipes = Some(pipes);
+                }
+            } else {
+                expected_pipes = None;
+            }
+        }
+    }
+
     fn config_suppressed_sample() -> (ScanOutcome, RuleRegistry) {
         let src = "fn a() {}\n";
         let mut registry = RuleRegistry::new();
@@ -2346,7 +2577,7 @@ mod tests {
 
         let markdown = render_markdown(&outcome);
         assert!(markdown.contains("### Configured suppressions"));
-        assert!(markdown.contains("| `src/**` | SS-001 | 1 | 1 | true |"));
+        assert!(markdown.contains("| `src/\\*\\*` | SS-001 | 1 | 1 | true |"));
     }
 
     #[test]
