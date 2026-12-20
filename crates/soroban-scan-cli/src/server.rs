@@ -8,14 +8,19 @@ use serde_json::Value;
 use soroban_scan_core::api_auth::ApiAuthConfig;
 use soroban_scan_core::config::ScanConfig;
 use soroban_scan_core::registry::RuleRegistry;
-use soroban_scan_core::service::{ApiRequest, JobLimits, ScanApi};
+use soroban_scan_core::service::{ApiRequest, JobLimits, RateLimitConfig, ScanApi};
 
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
 /// Starts a sequential, bounded HTTP server. It intentionally accepts only
 /// loopback binds and requires its bearer token through the environment.
-pub fn run(bind: SocketAddr, config: ScanConfig, registry: RuleRegistry) -> Result<u8, String> {
+pub fn run(
+    bind: SocketAddr,
+    config: ScanConfig,
+    registry: RuleRegistry,
+    rate_limit: Option<RateLimitConfig>,
+) -> Result<u8, String> {
     if !bind.ip().is_loopback() {
         return Err("HTTP API may only bind to a loopback address".to_string());
     }
@@ -32,7 +37,10 @@ pub fn run(bind: SocketAddr, config: ScanConfig, registry: RuleRegistry) -> Resu
         "soroban-scan API listening on {}",
         listener.local_addr().unwrap_or(bind)
     );
-    let api = ScanApi::with_scan(auth, JobLimits::default(), config, registry);
+    let mut api = ScanApi::with_scan(auth, JobLimits::default(), config, registry);
+    if let Some(rate_limit) = rate_limit {
+        api = api.with_rate_limit(rate_limit);
+    }
     for incoming in listener.incoming() {
         match incoming {
             Ok(mut stream) => {
@@ -47,7 +55,7 @@ pub fn run(bind: SocketAddr, config: ScanConfig, registry: RuleRegistry) -> Resu
 }
 
 fn handle_connection(stream: &mut TcpStream, api: &ScanApi) -> std::io::Result<()> {
-    let response = match read_request(stream) {
+    let (status, body, headers) = match read_request(stream) {
         Ok((method, path, authorization, body)) => {
             let request = ApiRequest {
                 method,
@@ -56,44 +64,110 @@ fn handle_connection(stream: &mut TcpStream, api: &ScanApi) -> std::io::Result<(
                 body,
             };
             let response = api.handle(&request);
-            let (status, body) = if response.status == 202 {
+            if response.status == 202 {
                 let accepted: Value = serde_json::from_str(&response.body).unwrap_or(Value::Null);
                 if let Some(id) = accepted.get("job_id").and_then(Value::as_str) {
                     let _ = api.run_next();
-                    let completed = api.handle(
-                        &ApiRequest::new("GET", format!("/v1/jobs/{id}"), "")
-                            .with_authorization(
-                                request.authorization.as_deref().unwrap_or_default(),
-                            ),
-                    );
+                    let completed = api.job_view(id);
                     let report = serde_json::from_str::<Value>(&completed.body)
                         .ok()
                         .and_then(|value| value.get("report").cloned())
                         .filter(|value| !value.is_null())
                         .map(|value| value.to_string())
                         .unwrap_or(response.body);
-                    (if completed.status == 200 { 200 } else { completed.status }, report)
+                    let status = if completed.status == 200 {
+                        200
+                    } else {
+                        completed.status
+                    };
+                    // The synchronous job lookup is internal, so forward the
+                    // rate-limit headers from the request that produced it.
+                    (status, report, response.headers)
                 } else {
-                    (response.status, response.body)
+                    (response.status, response.body, response.headers)
                 }
             } else {
-                (response.status, response.body)
-            };
-            (status, body)
+                (response.status, response.body, response.headers)
+            }
         }
         Err(status) => (
             status,
             serde_json::json!({"error":{"code":"invalid_request","message":"invalid or oversized HTTP request"}}).to_string(),
+            Vec::new(),
         ),
     };
-    write!(
-        stream,
-        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        response.0,
-        status_text(response.0),
-        response.1.len(),
-        response.1
-    )
+    let head = response_head(status, body.len(), &headers);
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body.as_bytes())
+}
+
+fn response_head(status: u16, content_length: usize, headers: &[(String, String)]) -> String {
+    let mut head = format!(
+        "HTTP/1.1 {status} {}\r\nContent-Type: application/json\r\nContent-Length: {content_length}\r\nConnection: close\r\n",
+        status_text(status)
+    );
+    for (name, value) in headers {
+        if is_reserved_header_name(name)
+            || !is_valid_header_name(name)
+            || !is_valid_header_value(value)
+        {
+            continue;
+        }
+        head.push_str(name);
+        head.push_str(": ");
+        head.push_str(value);
+        head.push_str("\r\n");
+    }
+    head.push_str("\r\n");
+    head
+}
+
+fn is_valid_header_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric()
+                || matches!(
+                    byte,
+                    b'!' | b'#'
+                        | b'$'
+                        | b'%'
+                        | b'&'
+                        | b'\''
+                        | b'*'
+                        | b'+'
+                        | b'-'
+                        | b'.'
+                        | b'^'
+                        | b'_'
+                        | b'`'
+                        | b'|'
+                        | b'~'
+                )
+        })
+}
+
+fn is_valid_header_value(value: &str) -> bool {
+    value
+        .bytes()
+        .all(|byte| byte == b'\t' || (0x20..=0x7e).contains(&byte))
+}
+
+fn is_reserved_header_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "content-type"
+            | "content-length"
+            | "connection"
+            | "transfer-encoding"
+            | "keep-alive"
+            | "upgrade"
+            | "te"
+            | "trailer"
+            | "proxy-connection"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+    ) || lower.starts_with("sec-websocket-")
 }
 
 fn status_text(status: u16) -> &'static str {
@@ -250,6 +324,105 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("expired"));
+    }
+
+    fn response_header<'a>(response: &'a str, name: &str) -> Option<&'a str> {
+        let head = response.split_once("\r\n\r\n")?.0;
+        let mut lines = head.split("\r\n");
+        let _status = lines.next()?;
+        lines
+            .filter_map(|line| line.split_once(':'))
+            .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then(|| value.trim()))
+    }
+
+    #[test]
+    fn rate_limited_server_emits_rate_limit_headers_for_allowed_and_denied_responses() {
+        let api = ScanApi::new(
+            ApiAuthConfig {
+                bearer_token: Some("test-token".to_string()),
+            },
+            JobLimits::default(),
+        )
+        .with_rate_limit(RateLimitConfig::per_window(1, Duration::from_secs(60)));
+        let body = r#"{"source":"pub fn fixture() {}","file":"fixture.rs"}"#;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                handle_connection(&mut stream, &api).unwrap();
+            }
+        });
+
+        let mut responses = Vec::new();
+        for _ in 0..2 {
+            let mut client = TcpStream::connect(address).unwrap();
+            write!(
+                client,
+                "POST /v1/scans HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+            let mut response = String::new();
+            client.read_to_string(&mut response).unwrap();
+            responses.push(response);
+        }
+        server.join().unwrap();
+
+        let allowed = &responses[0];
+        assert!(allowed.starts_with("HTTP/1.1 200 OK\r\n"), "{allowed}");
+        assert_eq!(response_header(allowed, "RateLimit-Limit"), Some("1"));
+        assert_eq!(response_header(allowed, "RateLimit-Remaining"), Some("0"));
+        let reset = response_header(allowed, "RateLimit-Reset").unwrap();
+        assert!(reset.parse::<u64>().unwrap() > 0, "{allowed}");
+        assert_eq!(response_header(allowed, "Retry-After"), None);
+
+        let denied = &responses[1];
+        assert!(
+            denied.starts_with("HTTP/1.1 429 Too Many Requests\r\n"),
+            "{denied}"
+        );
+        assert_eq!(response_header(denied, "RateLimit-Limit"), Some("1"));
+        assert_eq!(response_header(denied, "RateLimit-Remaining"), Some("0"));
+        let retry_after = response_header(denied, "Retry-After").unwrap();
+        assert!(retry_after.parse::<u64>().unwrap() > 0, "{denied}");
+        assert_eq!(
+            response_header(denied, "RateLimit-Reset"),
+            Some(retry_after)
+        );
+    }
+
+    #[test]
+    fn invalid_or_reserved_response_headers_are_not_written() {
+        let headers = vec![
+            ("X-Good".to_string(), "ok".to_string()),
+            ("Bad Name".to_string(), "value".to_string()),
+            ("X-Inject".to_string(), "value\r\nX-Evil: 1".to_string()),
+            ("X-Nul".to_string(), "a\0b".to_string()),
+            ("X-Latin1".to_string(), "caf\u{00e9}".to_string()),
+            ("X-Empty-Name".to_string(), String::new()),
+            ("".to_string(), "orphan".to_string()),
+            ("Content-Length".to_string(), "999".to_string()),
+            ("connection".to_string(), "keep-alive".to_string()),
+            ("Transfer-Encoding".to_string(), "chunked".to_string()),
+            ("X-Empty-Value".to_string(), String::new()),
+        ];
+        let head = response_head(200, 2, &headers);
+
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(head.contains("X-Good: ok\r\n"), "{head}");
+        assert!(head.contains("X-Empty-Value: \r\n"), "{head}");
+        assert!(!head.contains("Bad Name"), "{head}");
+        assert!(!head.contains("X-Inject"), "{head}");
+        assert!(!head.contains("X-Evil"), "{head}");
+        assert!(!head.contains("X-Nul"), "{head}");
+        assert!(!head.contains("X-Latin1"), "{head}");
+        assert!(!head.contains("999"), "{head}");
+        assert!(!head.contains("keep-alive"), "{head}");
+        assert!(!head.contains("chunked"), "{head}");
+        assert_eq!(head.matches("Content-Length:").count(), 1);
+        assert_eq!(head.matches("Connection:").count(), 1);
     }
 
     #[test]
