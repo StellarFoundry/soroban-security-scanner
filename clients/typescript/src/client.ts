@@ -241,9 +241,9 @@ export class SorobanScanClient {
   }
 
   /** `GET /v1/jobs/{id}`: fetches the current state of a job (including its report once completed). */
-  async getJob(id: string): Promise<Job> {
+  async getJob(id: string, signal?: AbortSignal): Promise<Job> {
     assertJobId(id);
-    const response = await this.request("GET", `/v1/jobs/${id}`);
+    const response = await this.request("GET", `/v1/jobs/${id}`, undefined, signal);
     return parseJob(response.data, id, response.status);
   }
 
@@ -269,10 +269,14 @@ export class SorobanScanClient {
       MAX_POLL_TIMEOUT_MS,
     );
     const deadline = Date.now() + timeout;
+    const signal = options.signal;
     let delay = interval;
 
     for (;;) {
-      const job = await this.getJob(id);
+      if (signal?.aborted) {
+        throw new SorobanScanError("polling was aborted");
+      }
+      const job = await this.getJob(id, signal);
       if (job.status === "completed" && job.report) {
         return { job_id: job.job_id, status: "completed", report: job.report };
       }
@@ -282,7 +286,7 @@ export class SorobanScanClient {
       if (Date.now() + delay > deadline) {
         throw new PollTimeoutError(`job ${id} did not finish within ${timeout} ms`);
       }
-      await sleep(delay, options.signal);
+      await sleep(delay, signal);
       delay = Math.min(Math.ceil(delay * 1.5), MAX_POLL_INTERVAL_MS);
     }
   }
@@ -310,9 +314,16 @@ export class SorobanScanClient {
     method: "GET" | "POST",
     path: string,
     body?: unknown,
+    signal?: AbortSignal,
   ): Promise<{ status: number; data: unknown }> {
+    if (signal?.aborted) {
+      throw new SorobanScanError("polling was aborted");
+    }
     const token = await this.tokenProvider();
     assertToken(token);
+    if (signal?.aborted) {
+      throw new SorobanScanError("polling was aborted");
+    }
 
     let payload: string | undefined;
     if (body !== undefined) {
@@ -331,7 +342,19 @@ export class SorobanScanClient {
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    let timedOut = false;
+    const onAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) {
+        controller.abort();
+      } else {
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+    }
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, this.timeoutMs);
     try {
       let response: Response;
       try {
@@ -344,7 +367,7 @@ export class SorobanScanClient {
           redirect: "error",
         });
       } catch (error) {
-        throw this.transportError(error, controller);
+        throw this.transportError(error, controller, timedOut, signal);
       }
 
       let text: string;
@@ -354,9 +377,12 @@ export class SorobanScanClient {
         if (error instanceof SorobanScanError) {
           throw error;
         }
-        throw this.transportError(error, controller);
+        throw this.transportError(error, controller, timedOut, signal);
       }
 
+      if (signal?.aborted) {
+        throw new SorobanScanError("polling was aborted");
+      }
       if (!response.ok) {
         throw this.apiError(response.status, text);
       }
@@ -370,11 +396,22 @@ export class SorobanScanClient {
       }
     } finally {
       clearTimeout(timer);
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
     }
   }
 
-  private transportError(error: unknown, controller: AbortController): SorobanScanError {
-    if (controller.signal.aborted) {
+  private transportError(
+    error: unknown,
+    controller: AbortController,
+    timedOut: boolean,
+    signal?: AbortSignal,
+  ): SorobanScanError {
+    if (signal?.aborted) {
+      return new SorobanScanError("polling was aborted", { cause: error });
+    }
+    if (timedOut || controller.signal.aborted) {
       return new ClientTimeoutError(`request timed out after ${this.timeoutMs} ms`);
     }
     return new SorobanScanError("request failed", { cause: error });
