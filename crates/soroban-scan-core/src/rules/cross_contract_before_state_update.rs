@@ -111,6 +111,31 @@ mod tests {
     }
 
     #[test]
+    fn flags_inline_chained_call_before_state_update_when_local_call_follows() {
+        let findings = scan_rule(
+            concat!(
+                "#[contractimpl]\n",
+                "impl Vault {\n",
+                "    pub fn withdraw(env: Env, to: Address, amount: i128) {\n",
+                "        TokenClient::new(&env, &to).transfer(&env.current_contract_address(), &to, &amount);\n",
+                "        env.storage().persistent().set(&Key::Pending, &amount);\n",
+                "        let client = TokenClient::new(&env, &to);\n",
+                "        client.approve(&env.current_contract_address(), &to, &amount);\n",
+                "    }\n",
+                "}\n",
+            ),
+            Box::new(CrossContractBeforeStateUpdate),
+        );
+        assert_eq!(findings.len(), 1, "got: {findings:#?}");
+        assert_eq!(findings[0].rule_id, "SS-013");
+        assert!(
+            findings[0].evidence.contains("at line 4"),
+            "expected the earlier inline call, got: {}",
+            findings[0].evidence
+        );
+    }
+
+    #[test]
     fn does_not_flag_call_after_state_update() {
         let findings = scan_rule(
             r#"

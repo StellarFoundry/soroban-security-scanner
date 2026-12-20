@@ -147,6 +147,9 @@ fn read_request(stream: &mut TcpStream) -> Result<(String, String, Option<String
         }
         let (name, value) = line.split_once(':').ok_or(400u16)?;
         if name.eq_ignore_ascii_case("content-length") {
+            if length.is_some() {
+                return Err(400);
+            }
             length = Some(value.trim().parse::<usize>().map_err(|_| 400u16)?);
         } else if name.eq_ignore_ascii_case("transfer-encoding") {
             return Err(400);
@@ -197,6 +200,86 @@ mod tests {
         for (status, expected) in cases {
             assert_eq!(status_text(status), expected, "status {status}");
         }
+    }
+
+    fn raw_request_response(api: &ScanApi, request: &str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            handle_connection(&mut stream, &api).unwrap();
+        });
+        let mut client = TcpStream::connect(address).unwrap();
+        client.write_all(request.as_bytes()).unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        server.join().unwrap();
+        response
+    }
+
+    fn assert_bad_request_error(response: &str) {
+        assert!(
+            response.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+            "{response}"
+        );
+        let response_body = response.split_once("\r\n\r\n").unwrap().1;
+        let error: Value = serde_json::from_str(response_body).unwrap();
+        assert_eq!(error["error"]["code"], "invalid_request");
+        assert!(error["error"]["message"].is_string());
+    }
+
+    #[test]
+    fn rejects_duplicate_equal_content_length_headers() {
+        let api = ScanApi::new(
+            ApiAuthConfig {
+                bearer_token: Some("test-token".to_string()),
+            },
+            JobLimits::default(),
+        );
+        let body = r#"{"source":"pub fn fixture() {}","file":"fixture.rs"}"#;
+        let request = format!(
+            "POST /v1/scans HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer test-token\r\nContent-Type: application/json\r\nContent-Length: {len}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{body}",
+            len = body.len()
+        );
+        let response = raw_request_response(&api, &request);
+        assert_bad_request_error(&response);
+    }
+
+    #[test]
+    fn rejects_conflicting_content_length_headers() {
+        let api = ScanApi::new(
+            ApiAuthConfig {
+                bearer_token: Some("test-token".to_string()),
+            },
+            JobLimits::default(),
+        );
+        let body = r#"{"source":"pub fn fixture() {}","file":"fixture.rs"}"#;
+        let request = format!(
+            "POST /v1/scans HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer test-token\r\nContent-Type: application/json\r\nContent-Length: {len}\r\nContent-Length: {other}\r\nConnection: close\r\n\r\n{body}",
+            len = body.len(),
+            other = body.len() + 1
+        );
+        let response = raw_request_response(&api, &request);
+        assert_bad_request_error(&response);
+    }
+
+    #[test]
+    fn rejects_oversized_body_with_413() {
+        let api = ScanApi::new(
+            ApiAuthConfig {
+                bearer_token: Some("test-token".to_string()),
+            },
+            JobLimits::default(),
+        );
+        let request = format!(
+            "POST /v1/scans HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            MAX_BODY_BYTES + 1
+        );
+        let response = raw_request_response(&api, &request);
+        assert!(
+            response.starts_with("HTTP/1.1 413 Payload Too Large\r\n"),
+            "{response}"
+        );
     }
 
     #[test]

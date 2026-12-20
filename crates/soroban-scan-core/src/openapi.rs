@@ -506,14 +506,14 @@ fn build_operation(route: &ApiRoute) -> Value {
         json!({
             "description": success_description,
             "headers": {
-                "X-RateLimit-Limit": {
-                    "$ref": "#/components/headers/X-RateLimit-Limit"
+                "RateLimit-Limit": {
+                    "$ref": "#/components/headers/RateLimit-Limit"
                 },
-                "X-RateLimit-Remaining": {
-                    "$ref": "#/components/headers/X-RateLimit-Remaining"
+                "RateLimit-Remaining": {
+                    "$ref": "#/components/headers/RateLimit-Remaining"
                 },
-                "X-RateLimit-Reset": {
-                    "$ref": "#/components/headers/X-RateLimit-Reset"
+                "RateLimit-Reset": {
+                    "$ref": "#/components/headers/RateLimit-Reset"
                 }
             },
             "content": {
@@ -571,20 +571,20 @@ fn build_components() -> Value {
             }
         },
         "headers": {
-            "X-RateLimit-Limit": {
-                "description": "Maximum requests permitted in the current rate-limit window.",
+            "RateLimit-Limit": {
+                "description": "Maximum requests permitted in the current rate-limit window. Only emitted when rate limiting is configured.",
                 "schema": { "type": "integer", "minimum": 1 }
             },
-            "X-RateLimit-Remaining": {
-                "description": "Remaining requests permitted in the current rate-limit window.",
+            "RateLimit-Remaining": {
+                "description": "Remaining requests permitted in the current rate-limit window. Only emitted when rate limiting is configured.",
                 "schema": { "type": "integer", "minimum": 0 }
             },
-            "X-RateLimit-Reset": {
-                "description": "Seconds remaining until the rate-limit window resets.",
+            "RateLimit-Reset": {
+                "description": "Seconds remaining until the rate-limit window resets. Only emitted when rate limiting is configured.",
                 "schema": { "type": "integer", "minimum": 0 }
             },
             "Retry-After": {
-                "description": "Seconds the client should wait before retrying a rate-limited request.",
+                "description": "Seconds the client should wait before retrying a rate-limited request. Only emitted on 429 responses when rate limiting is configured.",
                 "schema": { "type": "integer", "minimum": 1 }
             }
         },
@@ -627,14 +627,14 @@ fn build_components() -> Value {
                     "Retry-After": {
                         "$ref": "#/components/headers/Retry-After"
                     },
-                    "X-RateLimit-Limit": {
-                        "$ref": "#/components/headers/X-RateLimit-Limit"
+                    "RateLimit-Limit": {
+                        "$ref": "#/components/headers/RateLimit-Limit"
                     },
-                    "X-RateLimit-Remaining": {
-                        "$ref": "#/components/headers/X-RateLimit-Remaining"
+                    "RateLimit-Remaining": {
+                        "$ref": "#/components/headers/RateLimit-Remaining"
                     },
-                    "X-RateLimit-Reset": {
-                        "$ref": "#/components/headers/X-RateLimit-Reset"
+                    "RateLimit-Reset": {
+                        "$ref": "#/components/headers/RateLimit-Reset"
                     }
                 },
                 "content": {

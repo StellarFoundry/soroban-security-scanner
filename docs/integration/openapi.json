@@ -1,31 +1,31 @@
 {
   "components": {
     "headers": {
+      "RateLimit-Limit": {
+        "description": "Maximum requests permitted in the current rate-limit window. Only emitted when rate limiting is configured.",
+        "schema": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "RateLimit-Remaining": {
+        "description": "Remaining requests permitted in the current rate-limit window. Only emitted when rate limiting is configured.",
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "RateLimit-Reset": {
+        "description": "Seconds remaining until the rate-limit window resets. Only emitted when rate limiting is configured.",
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
       "Retry-After": {
-        "description": "Seconds the client should wait before retrying a rate-limited request.",
+        "description": "Seconds the client should wait before retrying a rate-limited request. Only emitted on 429 responses when rate limiting is configured.",
         "schema": {
           "minimum": 1,
-          "type": "integer"
-        }
-      },
-      "X-RateLimit-Limit": {
-        "description": "Maximum requests permitted in the current rate-limit window.",
-        "schema": {
-          "minimum": 1,
-          "type": "integer"
-        }
-      },
-      "X-RateLimit-Remaining": {
-        "description": "Remaining requests permitted in the current rate-limit window.",
-        "schema": {
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "X-RateLimit-Reset": {
-        "description": "Seconds remaining until the rate-limit window resets.",
-        "schema": {
-          "minimum": 0,
           "type": "integer"
         }
       }
@@ -81,17 +81,17 @@
         },
         "description": "Per-token rate limit exceeded.",
         "headers": {
+          "RateLimit-Limit": {
+            "$ref": "#/components/headers/RateLimit-Limit"
+          },
+          "RateLimit-Remaining": {
+            "$ref": "#/components/headers/RateLimit-Remaining"
+          },
+          "RateLimit-Reset": {
+            "$ref": "#/components/headers/RateLimit-Reset"
+          },
           "Retry-After": {
             "$ref": "#/components/headers/Retry-After"
-          },
-          "X-RateLimit-Limit": {
-            "$ref": "#/components/headers/X-RateLimit-Limit"
-          },
-          "X-RateLimit-Remaining": {
-            "$ref": "#/components/headers/X-RateLimit-Remaining"
-          },
-          "X-RateLimit-Reset": {
-            "$ref": "#/components/headers/X-RateLimit-Reset"
           }
         }
       },
@@ -403,14 +403,14 @@
             },
             "description": "Successful response.",
             "headers": {
-              "X-RateLimit-Limit": {
-                "$ref": "#/components/headers/X-RateLimit-Limit"
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
               },
-              "X-RateLimit-Remaining": {
-                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
               },
-              "X-RateLimit-Reset": {
-                "$ref": "#/components/headers/X-RateLimit-Reset"
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
               }
             }
           },
@@ -466,14 +466,14 @@
             },
             "description": "Scan job accepted and queued.",
             "headers": {
-              "X-RateLimit-Limit": {
-                "$ref": "#/components/headers/X-RateLimit-Limit"
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
               },
-              "X-RateLimit-Remaining": {
-                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
               },
-              "X-RateLimit-Reset": {
-                "$ref": "#/components/headers/X-RateLimit-Reset"
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
               }
             }
           },

@@ -25,13 +25,14 @@ pub fn redact(text: &str) -> String {
     redact_assignments(&text)
 }
 
-/// Replaces PEM private-key blocks, including a truncated block at EOF.
+/// Replaces PEM and OpenPGP armored private-key blocks, including a truncated
+/// block at EOF.
 fn redact_private_keys(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut in_block = false;
     for line in input.split_inclusive('\n') {
-        let begins = line.contains("-----BEGIN") && line.contains("PRIVATE KEY-----");
-        let ends = line.contains("-----END") && line.contains("PRIVATE KEY-----");
+        let begins = line.contains("-----BEGIN") && line.contains("PRIVATE KEY");
+        let ends = line.contains("-----END") && line.contains("PRIVATE KEY");
 
         if in_block {
             if ends {
@@ -456,6 +457,41 @@ mod tests {
         assert!(redacted.contains("[REDACTED PRIVATE KEY]"));
         assert!(redacted.contains("before"));
         assert!(redacted.contains("after"));
+    }
+
+    #[test]
+    fn redacts_pgp_private_key_blocks() {
+        let input = concat!(
+            "before\n",
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----\n",
+            "\n",
+            "lQOYBFakeBase64BodyLineOne\n",
+            "lQOYBFakeBase64BodyLineTwo\n",
+            "=AbCd\n",
+            "-----END PGP PRIVATE KEY BLOCK-----\n",
+            "after\n",
+        );
+        let redacted = redact(input);
+        assert!(!redacted.contains("lQOYBFake"), "{redacted}");
+        assert!(!redacted.contains("=AbCd"), "{redacted}");
+        assert!(!redacted.contains("BEGIN PGP"), "{redacted}");
+        assert!(redacted.contains("[REDACTED PRIVATE KEY]"));
+        assert!(redacted.contains("before"));
+        assert!(redacted.contains("after"));
+    }
+
+    #[test]
+    fn redacts_truncated_pgp_private_key_blocks_at_eof() {
+        let input = concat!(
+            "before\n",
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----\n",
+            "lQOYBFakeBase64BodyLineOne\n",
+            "lQOYBFakeBase64BodyLineTwo\n",
+        );
+        let redacted = redact(input);
+        assert!(!redacted.contains("lQOYBFake"), "{redacted}");
+        assert!(redacted.contains("[REDACTED PRIVATE KEY]"));
+        assert!(redacted.contains("before"));
     }
 
     #[test]
