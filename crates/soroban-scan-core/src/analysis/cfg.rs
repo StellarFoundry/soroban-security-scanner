@@ -446,11 +446,13 @@ impl Builder {
             Expr::Break(_) => {
                 // Break/continue targets are not modelled. The node stays
                 // explicit so a reader knows the successor is not the source
-                // order default.
-                self.unknown(UnmodelledKind::Break, span_of(expr), incoming, depth)
+                // order default, and the straight-line path ends here.
+                let _ = self.unknown(UnmodelledKind::Break, span_of(expr), incoming, depth);
+                Vec::new()
             }
             Expr::Continue(_) => {
-                self.unknown(UnmodelledKind::Continue, span_of(expr), incoming, depth)
+                let _ = self.unknown(UnmodelledKind::Continue, span_of(expr), incoming, depth);
+                Vec::new()
             }
             Expr::Macro(_) => self.unknown(UnmodelledKind::Macro, span_of(expr), incoming, depth),
             Expr::Closure(_) => {
@@ -775,6 +777,48 @@ mod tests {
             graph.reachability_at(cleanup.span.line),
             Reachability::Unreachable
         );
+    }
+
+    #[test]
+    fn statements_after_break_are_unreachable() {
+        let graph = cfg("{\n while ready {\n break;\n cleanup();\n }\n}");
+        let cleanup = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Statement && node.span.line == 4)
+            .expect("statement after break");
+        assert!(!graph.is_reachable(cleanup.id));
+        assert_eq!(
+            graph.reachability_at(cleanup.span.line),
+            Reachability::Unreachable
+        );
+        let unknown = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Unknown)
+            .expect("break unknown node");
+        assert!(graph.is_reachable(unknown.id));
+    }
+
+    #[test]
+    fn statements_after_continue_are_unreachable() {
+        let graph = cfg("{\n loop {\n continue;\n cleanup();\n }\n}");
+        let cleanup = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Statement && node.span.line == 4)
+            .expect("statement after continue");
+        assert!(!graph.is_reachable(cleanup.id));
+        assert_eq!(
+            graph.reachability_at(cleanup.span.line),
+            Reachability::Unreachable
+        );
+        let unknown = graph
+            .nodes
+            .iter()
+            .find(|node| node.kind == NodeKind::Unknown)
+            .expect("continue unknown node");
+        assert!(graph.is_reachable(unknown.id));
     }
 
     #[test]

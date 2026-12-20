@@ -506,7 +506,17 @@ struct ScanArgs {
     files_from: Option<PathBuf>,
 
     /// Scan only Rust files changed since this git revision (read-only git diff).
-    #[arg(long, value_name = "REF", conflicts_with = "files_from")]
+    #[arg(
+        long,
+        value_name = "REF",
+        conflicts_with_all = [
+            "files_from",
+            "changed_files",
+            "include_project",
+            "exclude_project",
+            "stdin_filename"
+        ]
+    )]
     changed_since: Option<String>,
 
     /// Read changed file paths from FILE when git is unavailable.
@@ -1096,21 +1106,6 @@ fn run_scan(args: ScanArgs, registry: &RuleRegistry) -> CliResult<u8> {
         }),
     );
 
-    let changed = if let Some(reference) = &args.changed_since {
-        let path = single_path(&args.paths, "--changed-since")?;
-        if path.is_file() {
-            return Err(CliError::Usage(
-                "--changed-since requires PATH to be a directory".to_string(),
-            ));
-        }
-        Some(changed_files(
-            path,
-            reference,
-            args.changed_from_file.as_deref(),
-        )?)
-    } else {
-        None
-    };
     if stdin_mode
         && (!args.include_project.is_empty()
             || !args.exclude_project.is_empty()
@@ -1120,6 +1115,25 @@ fn run_scan(args: ScanArgs, registry: &RuleRegistry) -> CliResult<u8> {
             "monorepo filtering cannot be combined with --stdin-filename".to_string(),
         ));
     }
+    let changed = if !stdin_mode {
+        if let Some(reference) = &args.changed_since {
+            let path = single_path(&args.paths, "--changed-since")?;
+            if path.is_file() {
+                return Err(CliError::Usage(
+                    "--changed-since requires PATH to be a directory".to_string(),
+                ));
+            }
+            Some(changed_files(
+                path,
+                reference,
+                args.changed_from_file.as_deref(),
+            )?)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
     let mut outcome = if let Some(name) = &args.stdin_filename {
         let file_name = validate_logical_filename(name)?;

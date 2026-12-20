@@ -109,6 +109,9 @@ pub fn discover(root: &Path, opts: &DiscoveryOptions) -> Result<Discovered, Scan
 
     for entry in walker.into_iter().filter_entry(|e| {
         // Prune ignored directories, but never prune the root itself.
+        if e.depth() == 0 {
+            return true;
+        }
         if e.file_type().is_dir() {
             match e.file_name().to_str() {
                 Some(name) => !is_ignored_dir(name, opts.exclude_tests),
@@ -206,6 +209,25 @@ mod tests {
         let found = discover(&root, &DiscoveryOptions::default()).unwrap();
         assert_eq!(found.rust_files.len(), 1);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scan_root_named_like_an_ignored_directory_is_not_pruned() {
+        for name in ["target", "vendor", "tests"] {
+            let base = tmpdir(&format!("ignored-root-{name}"));
+            let root = base.join(name);
+            write(&root.join("Cargo.toml"), "[package]\nname='a'\n");
+            write(&root.join("src/lib.rs"), "fn f() {}");
+
+            let opts = DiscoveryOptions {
+                exclude_tests: true,
+                ..DiscoveryOptions::default()
+            };
+            let found = discover(&root, &opts).unwrap();
+            assert_eq!(found.manifests.len(), 1, "manifest under {name}/");
+            assert_eq!(found.rust_files.len(), 1, "source under {name}/");
+            let _ = std::fs::remove_dir_all(&base);
+        }
     }
 
     #[test]

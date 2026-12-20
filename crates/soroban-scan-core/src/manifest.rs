@@ -197,6 +197,7 @@ fn parse_dependency(name: &str, spec: &Value, kind: DepKind, target: Option<&str
             target: target.map(str::to_string),
         },
         Value::Table(t) => {
+            let name = t.get("package").and_then(Value::as_str).unwrap_or(name);
             let version = t.get("version").and_then(Value::as_str).map(str::to_string);
             let optional = t.get("optional").and_then(Value::as_bool).unwrap_or(false);
             let features = t
@@ -460,6 +461,33 @@ remote = { git = "https://example.com/x.git" }
             m.dependency("remote").unwrap().source,
             DepSource::Git { .. }
         ));
+    }
+
+    #[test]
+    fn renamed_dependency_uses_the_package_name() {
+        let toml = r#"
+[dependencies]
+vault_sdk = { package = "soroban-sdk", version = "19.0.0" }
+"#;
+        let m = parse_manifest(Path::new("Cargo.toml"), toml).unwrap();
+        assert!(m.dependency("vault_sdk").is_none());
+        let renamed = m.dependency("soroban-sdk").unwrap();
+        assert_eq!(renamed.version.as_deref(), Some("19.0.0"));
+    }
+
+    #[test]
+    fn renamed_workspace_dependency_exposes_the_package_name() {
+        let toml = r#"
+[workspace]
+members = ["crates/*"]
+
+[workspace.dependencies]
+vault_sdk = { package = "soroban-sdk", version = "19.0.0", features = ["alloc"] }
+"#;
+        let m = parse_manifest(Path::new("Cargo.toml"), toml).unwrap();
+        let renamed = m.dependency("soroban-sdk").unwrap();
+        assert_eq!(renamed.version.as_deref(), Some("19.0.0"));
+        assert_eq!(renamed.features, vec!["alloc"]);
     }
 
     #[test]
