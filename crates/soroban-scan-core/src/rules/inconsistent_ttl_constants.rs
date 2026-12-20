@@ -58,7 +58,13 @@ impl Rule for InconsistentTtlConstants {
             let facts = ctx.facts_for_source(source);
             for call in &facts.method_calls {
                 let arguments: &[(&str, usize)] = match call.name.as_str() {
-                    "extend_ttl" => &[("threshold", 1), ("bump", 2)],
+                    "extend_ttl" => {
+                        if call.arg_count == 2 {
+                            &[("threshold", 0), ("extend_to", 1)]
+                        } else {
+                            &[("threshold", 1), ("bump", 2)]
+                        }
+                    }
                     "set_ttl" => &[("ttl", 1)],
                     _ => continue,
                 };
@@ -177,6 +183,100 @@ mod tests {
             Box::new(InconsistentTtlConstants),
         );
         assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn flags_two_argument_instance_extend_ttl_arguments() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Vault {
+                pub fn put(env: Env, admin: Address) {
+                    admin.require_auth();
+                    env.storage().instance().extend_ttl(9_999_999, 100);
+                }
+            }
+            "#,
+            Box::new(InconsistentTtlConstants),
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].evidence.contains("threshold=9999999"));
+        assert!(!findings[0].evidence.contains("extend_to=100"));
+    }
+
+    #[test]
+    fn flags_two_argument_extend_ttl_through_aliased_instance_handle() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Vault {
+                pub fn put(env: Env, admin: Address) {
+                    admin.require_auth();
+                    let storage = env.storage().instance();
+                    storage.extend_ttl(9_999_999, 100);
+                }
+            }
+            "#,
+            Box::new(InconsistentTtlConstants),
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].evidence.contains("threshold=9999999"));
+        assert!(!findings[0].evidence.contains("extend_to=100"));
+    }
+
+    #[test]
+    fn flags_two_argument_instance_extend_to_out_of_range() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Vault {
+                pub fn put(env: Env, admin: Address) {
+                    admin.require_auth();
+                    env.storage().instance().extend_ttl(0, 5_000_000);
+                }
+            }
+            "#,
+            Box::new(InconsistentTtlConstants),
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].evidence.contains("threshold=0"));
+        assert!(findings[0].evidence.contains("extend_to=5000000"));
+    }
+
+    #[test]
+    fn does_not_flag_in_range_two_argument_instance_extend_ttl() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Vault {
+                pub fn put(env: Env, admin: Address) {
+                    admin.require_auth();
+                    env.storage().instance().extend_ttl(100, 518_400);
+                }
+            }
+            "#,
+            Box::new(InconsistentTtlConstants),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn keeps_keyed_extend_ttl_labels() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Vault {
+                pub fn put(env: Env, admin: Address, key: Symbol) {
+                    admin.require_auth();
+                    env.storage().persistent().extend_ttl(&key, 9_999_999, 100);
+                }
+            }
+            "#,
+            Box::new(InconsistentTtlConstants),
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].evidence.contains("threshold=9999999"));
+        assert!(!findings[0].evidence.contains("bump=100"));
     }
 
     #[test]

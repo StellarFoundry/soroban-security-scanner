@@ -320,6 +320,28 @@ mod tests {
     }
 
     #[test]
+    fn flags_unchecked_transfer_amount_in_trait_impl() {
+        let findings = scan_rule(
+            r#"
+            use soroban_sdk::{contractimpl, token, Address, Env};
+
+            #[contractimpl]
+            impl VaultTrait for Vault {
+                fn payout(env: Env, token_id: Address, from: Address, to: Address, amount: i128) {
+                    from.require_auth();
+                    let client = token::Client::new(&env, &token_id);
+                    client.transfer(&from, &to, &amount);
+                }
+            }
+            "#,
+            Box::new(TokenTransferAmount),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-014");
+        assert!(findings[0].evidence.contains("unchecked amount `amount`"));
+    }
+
+    #[test]
     fn does_not_flag_non_parameter_amounts() {
         let findings = scan_rule(
             r#"

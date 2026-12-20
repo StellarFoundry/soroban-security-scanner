@@ -1109,7 +1109,8 @@ pub struct ContractFn<'a> {
     pub column: usize,
     /// Function body.
     pub block: &'a syn::Block,
-    /// Whether the function is `pub`.
+    /// Whether the function is an exported entry point: `pub`, or a method of
+    /// a trait implementation under `#[contractimpl]`.
     pub is_public: bool,
     /// Names of the function's parameters, in declaration order.
     ///
@@ -1175,7 +1176,9 @@ fn parameter_spans(sig: &syn::Signature) -> Vec<(usize, usize)> {
 
 /// Collects exported contract entry points (`pub fn` in `#[contractimpl]`).
 ///
-/// Recurses into inline modules.
+/// Methods in trait implementations under `#[contractimpl]` cannot carry `pub`
+/// visibility, so they are treated as entry points as well. Inherent non-`pub`
+/// methods remain excluded. Recurses into inline modules.
 pub fn contract_entry_functions(file: &syn::File) -> Vec<ContractFn<'_>> {
     let mut out = Vec::new();
     collect_contract_fns(&file.items, &mut out);
@@ -1196,15 +1199,18 @@ fn collect_contract_fns<'a>(items: &'a [syn::Item], out: &mut Vec<ContractFn<'a>
                 if !is_contract_impl {
                     continue;
                 }
+                let is_trait_impl = imp.trait_.is_some();
                 for impl_item in &imp.items {
                     if let syn::ImplItem::Fn(f) = impl_item {
                         let (line, column) = span_line_col(&f.sig);
+                        let is_public =
+                            matches!(f.vis, syn::Visibility::Public(_)) || is_trait_impl;
                         out.push(ContractFn {
                             name: f.sig.ident.to_string(),
                             line,
                             column,
                             block: &f.block,
-                            is_public: matches!(f.vis, syn::Visibility::Public(_)),
+                            is_public,
                             params: parameter_names(&f.sig),
                             param_types: parameter_types(&f.sig),
                             param_spans: parameter_spans(&f.sig),
@@ -1507,6 +1513,38 @@ mod tests {
         assert!(names.contains(&"entry"));
         assert!(names.contains(&"private"));
         assert!(!names.contains(&"helper"));
+    }
+
+    #[test]
+    fn trait_impl_methods_are_entry_points_but_inherent_helpers_are_not() {
+        let file = syn::parse_file(
+            r#"
+            struct C;
+            trait Vault {
+                fn payout(env: Env, amount: i128);
+            }
+            #[contractimpl]
+            impl Vault for C {
+                fn payout(env: Env, amount: i128) {}
+                fn trait_helper() {}
+            }
+            #[contractimpl]
+            impl C {
+                pub fn entry() {}
+                fn private() {}
+            }
+            "#,
+        )
+        .unwrap();
+        let fns = contract_entry_functions(&file);
+        let payout = fns.iter().find(|f| f.name == "payout").unwrap();
+        assert!(payout.is_public);
+        let trait_helper = fns.iter().find(|f| f.name == "trait_helper").unwrap();
+        assert!(trait_helper.is_public);
+        let entry = fns.iter().find(|f| f.name == "entry").unwrap();
+        assert!(entry.is_public);
+        let private = fns.iter().find(|f| f.name == "private").unwrap();
+        assert!(!private.is_public);
     }
 
     #[test]
