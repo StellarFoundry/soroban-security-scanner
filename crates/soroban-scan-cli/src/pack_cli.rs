@@ -34,9 +34,8 @@ pub(crate) fn run(args: PackArgs) -> CliResult<u8> {
 }
 
 fn install(dir: &Path, source: &Path) -> CliResult<u8> {
-    let manifest_bytes = read_manifest_bytes(source)?;
+    let (manifest_bytes, signature) = read_source(source)?;
     let manifest = parse_manifest(&manifest_bytes)?;
-    let signature = read_source_signature(source)?;
     let name = manifest.pack.name.clone();
     let version = manifest.pack.version.clone();
 
@@ -93,9 +92,8 @@ fn list(dir: &Path) -> CliResult<u8> {
 }
 
 fn update(dir: &Path, source: &Path) -> CliResult<u8> {
-    let manifest_bytes = read_manifest_bytes(source)?;
+    let (manifest_bytes, signature) = read_source(source)?;
     let manifest = parse_manifest(&manifest_bytes)?;
-    let signature = read_source_signature(source)?;
     let name = manifest.pack.name.clone();
     let version = manifest.pack.version.clone();
 
@@ -204,13 +202,23 @@ fn confirm(question: &str) -> CliResult<bool> {
     ))
 }
 
-fn read_manifest_bytes(source: &Path) -> CliResult<Vec<u8>> {
-    let path = if source.is_dir() {
-        source.join("pack.toml")
+fn read_source(source: &Path) -> CliResult<(Vec<u8>, Option<Vec<u8>>)> {
+    let (manifest_path, source_dir) = if source.is_dir() {
+        (source.join("pack.toml"), source)
     } else {
-        source.to_path_buf()
+        (
+            source.to_path_buf(),
+            source.parent().unwrap_or_else(|| Path::new(".")),
+        )
     };
-    read_bounded(&path, MAX_PACK_MANIFEST_BYTES)
+    let manifest = read_bounded(&manifest_path, MAX_PACK_MANIFEST_BYTES)?;
+    let signature_path = source_dir.join("pack.sig");
+    let signature = if signature_path.is_file() {
+        read_bounded(&signature_path, MAX_SIGNATURE_BYTES).map(Some)?
+    } else {
+        None
+    };
+    Ok((manifest, signature))
 }
 
 fn parse_manifest(bytes: &[u8]) -> CliResult<PackManifest> {
@@ -230,19 +238,6 @@ fn create_pack_dir(target: &Path, manifest: &[u8], signature: Option<&[u8]>) -> 
             .map_err(|error| io_error("write", &signature_path, error))?;
     }
     Ok(())
-}
-
-fn read_source_signature(source: &Path) -> CliResult<Option<Vec<u8>>> {
-    let source_dir = if source.is_dir() {
-        source
-    } else {
-        source.parent().unwrap_or_else(|| Path::new("."))
-    };
-    let signature = source_dir.join("pack.sig");
-    if !signature.is_file() {
-        return Ok(None);
-    }
-    read_bounded(&signature, MAX_SIGNATURE_BYTES).map(Some)
 }
 
 fn load_entries(dir: &Path) -> CliResult<Vec<PackRegistryEntry>> {
