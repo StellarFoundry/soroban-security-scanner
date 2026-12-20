@@ -185,7 +185,7 @@
     "files_skipped": 0,
     "rules_run": 47,
     "rules_skipped": 0,
-    "findings_raw": 405,
+    "findings_raw": 411,
     "findings_rejected": 0,
     "suppressions_detected": 0,
     "findings_suppressed": 0,
@@ -196,9 +196,9 @@
     "generated_files_marked": 0,
     "generated_files_excluded": 0,
     "findings_by_category": {
-      "access-control": 11,
+      "access-control": 15,
       "arithmetic": 13,
-      "authorization": 66,
+      "authorization": 68,
       "configuration": 5,
       "cross-contract": 95,
       "dependencies": 3,
@@ -213,7 +213,7 @@
       {
         "rule_id": "SS-001",
         "duration": "under_1s",
-        "findings": 51
+        "findings": 53
       },
       {
         "rule_id": "SS-002",
@@ -263,7 +263,7 @@
       {
         "rule_id": "SS-011",
         "duration": "under_1s",
-        "findings": 9
+        "findings": 13
       },
       {
         "rule_id": "SS-012",
@@ -1265,6 +1265,122 @@
       "confidence": "medium",
       "category": "authorization",
       "location": {
+        "file": "SS-016/positive_alias.rs",
+        "line": 14,
+        "column": 9
+      },
+      "evidence": "`set` storage mutation with no authorization in `configure`: Store :: set (& store , & DataKey :: A , & a)",
+      "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
+      "references": [
+        "https://developers.stellar.org/docs/learn/encyclopedia/security/authorization"
+      ],
+      "fingerprint": "b61978a6af8bd45fc6bfa29b6d4aaeaa",
+      "exploitability": {
+        "reachability": "reachable",
+        "entry_point": "Settings::configure"
+      },
+      "related": [
+        "c1573001211f3f31be54d9a213076072",
+        "e787ce6213d9bae11ca01bc0723b2982"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-b61978a6af8bd45fc6bfa29b6d4aaeaa"
+    },
+    {
+      "rule_id": "SS-001",
+      "title": "State-changing entry point without caller authorization",
+      "description": "A public contract function mutates storage but does not call require_auth or require_auth_for_args anywhere in its body or in the intra-file helper functions it calls. Without an authorization check, any account can invoke the function and change contract state, which may allow theft, privilege escalation, or corruption of contract data. This is a heuristic: authorization may legitimately be enforced by a callee or be intentionally absent for permissionless operations.",
+      "severity": "high",
+      "confidence": "medium",
+      "category": "authorization",
+      "location": {
+        "file": "SS-016/positive_alias.rs",
+        "line": 15,
+        "column": 9
+      },
+      "evidence": "`set` storage mutation with no authorization in `configure`: Store :: set (& store , & DataKey :: B , & b)",
+      "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
+      "references": [
+        "https://developers.stellar.org/docs/learn/encyclopedia/security/authorization"
+      ],
+      "fingerprint": "8185fc84e948a6b5c07e55f6176253ba",
+      "exploitability": {
+        "reachability": "reachable",
+        "entry_point": "Settings::configure"
+      },
+      "related": [
+        "26666cc4530fa17a7bbbeedf8bc744b7",
+        "6210cd5ef760da258b50ec6a1c4575fc"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-26666cc4530fa17a7bbbeedf8bc744b7"
+    },
+    {
+      "rule_id": "SS-001",
+      "title": "State-changing entry point without caller authorization",
+      "description": "A public contract function mutates storage but does not call require_auth or require_auth_for_args anywhere in its body or in the intra-file helper functions it calls. Without an authorization check, any account can invoke the function and change contract state, which may allow theft, privilege escalation, or corruption of contract data. This is a heuristic: authorization may legitimately be enforced by a callee or be intentionally absent for permissionless operations.",
+      "severity": "high",
+      "confidence": "medium",
+      "category": "authorization",
+      "location": {
+        "file": "SS-016/positive_glob.rs",
+        "line": 14,
+        "column": 9
+      },
+      "evidence": "`set` storage mutation with no authorization in `configure`: Instance :: set (& store , & DataKey :: A , & a)",
+      "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
+      "references": [
+        "https://developers.stellar.org/docs/learn/encyclopedia/security/authorization"
+      ],
+      "fingerprint": "e643e1d3971e442d984716915f5a110a",
+      "exploitability": {
+        "reachability": "reachable",
+        "entry_point": "Settings::configure"
+      },
+      "related": [
+        "85ba58ea7d3b573c39e8fe1ff7c2d33f",
+        "878a1181fd5de08fedc6865d935505a3"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-85ba58ea7d3b573c39e8fe1ff7c2d33f"
+    },
+    {
+      "rule_id": "SS-001",
+      "title": "State-changing entry point without caller authorization",
+      "description": "A public contract function mutates storage but does not call require_auth or require_auth_for_args anywhere in its body or in the intra-file helper functions it calls. Without an authorization check, any account can invoke the function and change contract state, which may allow theft, privilege escalation, or corruption of contract data. This is a heuristic: authorization may legitimately be enforced by a callee or be intentionally absent for permissionless operations.",
+      "severity": "high",
+      "confidence": "medium",
+      "category": "authorization",
+      "location": {
+        "file": "SS-016/positive_glob.rs",
+        "line": 15,
+        "column": 9
+      },
+      "evidence": "`set` storage mutation with no authorization in `configure`: Instance :: set (& store , & DataKey :: B , & b)",
+      "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
+      "references": [
+        "https://developers.stellar.org/docs/learn/encyclopedia/security/authorization"
+      ],
+      "fingerprint": "1c62f4901ea8040513b94cc127a1fdd9",
+      "exploitability": {
+        "reachability": "reachable",
+        "entry_point": "Settings::configure"
+      },
+      "related": [
+        "109afdfe4840337885816cbd5fdc2191",
+        "ea636b251be8712c2c15f747eb5151ee"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-109afdfe4840337885816cbd5fdc2191"
+    },
+    {
+      "rule_id": "SS-001",
+      "title": "State-changing entry point without caller authorization",
+      "description": "A public contract function mutates storage but does not call require_auth or require_auth_for_args anywhere in its body or in the intra-file helper functions it calls. Without an authorization check, any account can invoke the function and change contract state, which may allow theft, privilege escalation, or corruption of contract data. This is a heuristic: authorization may legitimately be enforced by a callee or be intentionally absent for permissionless operations.",
+      "severity": "high",
+      "confidence": "medium",
+      "category": "authorization",
+      "location": {
         "file": "SS-021/negative.rs",
         "line": 12,
         "column": 9
@@ -1704,59 +1820,6 @@
         "reachability": "reachable",
         "entry_point": "Vault::deposit"
       }
-    },
-    {
-      "rule_id": "SS-001",
-      "title": "State-changing entry point without caller authorization",
-      "description": "A public contract function mutates storage but does not call require_auth or require_auth_for_args anywhere in its body or in the intra-file helper functions it calls. Without an authorization check, any account can invoke the function and change contract state, which may allow theft, privilege escalation, or corruption of contract data. This is a heuristic: authorization may legitimately be enforced by a callee or be intentionally absent for permissionless operations.",
-      "severity": "high",
-      "confidence": "medium",
-      "category": "authorization",
-      "location": {
-        "file": "SS-039/negative.rs",
-        "line": 14,
-        "column": 9
-      },
-      "evidence": "`extend_ttl` storage mutation with no authorization in `load`: env . storage () . persistent () . extend_ttl (& 0 , 100 , 1_000)",
-      "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
-      "references": [
-        "https://developers.stellar.org/docs/learn/encyclopedia/security/authorization"
-      ],
-      "fingerprint": "26f40bd11c8b96b541374822f06fa692",
-      "exploitability": {
-        "reachability": "reachable",
-        "entry_point": "Contract::load"
-      },
-      "related": [
-        "5324ac98037688f608f5ccdcf92f3929"
-      ],
-      "group_id": "group-26f40bd11c8b96b541374822f06fa692"
-    },
-    {
-      "rule_id": "SS-001",
-      "title": "State-changing entry point without caller authorization",
-      "description": "A public contract function mutates storage but does not call require_auth or require_auth_for_args anywhere in its body or in the intra-file helper functions it calls. Without an authorization check, any account can invoke the function and change contract state, which may allow theft, privilege escalation, or corruption of contract data. This is a heuristic: authorization may legitimately be enforced by a callee or be intentionally absent for permissionless operations.",
-      "severity": "high",
-      "confidence": "medium",
-      "category": "authorization",
-      "location": {
-        "file": "SS-039/negative4.rs",
-        "line": 19,
-        "column": 9
-      },
-      "evidence": "`extend_ttl` storage mutation with no authorization in `load`: env . storage () . persistent () . extend_ttl (& 0 , 100 , 1_000)",
-      "remediation": "Call `address.require_auth()` (or `require_auth_for_args`) for the account that must approve the operation before mutating state. Prefer authorizing a specific argument that binds the approval to the operation rather than authorizing a stored admin address unconditionally. If the function is intentionally permissionless, document that and suppress this rule for the function.",
-      "references": [
-        "https://developers.stellar.org/docs/learn/encyclopedia/security/authorization"
-      ],
-      "fingerprint": "cce83633f0bb46623afc178954a61223",
-      "exploitability": {
-        "reachability": "reachable"
-      },
-      "related": [
-        "4c1b130b1c40c0851bcc360e2ee36abe"
-      ],
-      "group_id": "group-4c1b130b1c40c0851bcc360e2ee36abe"
     },
     {
       "rule_id": "SS-001",
@@ -2758,6 +2821,122 @@
       "group_id": "group-04637f34a8290f5734c2f0436359c2bc"
     },
     {
+      "rule_id": "SS-011",
+      "title": "Initialization entry point without a re-initialization guard",
+      "description": "An initialization-style entry point (for example `initialize` or `init`) writes contract storage without first checking whether the contract has already been initialized. If the function stays callable after deployment, anyone can call it again to overwrite configuration or take over privileged state. This is a heuristic based on the function name and the absence of an authorization check or a storage existence read in the function or its same-file helpers.",
+      "severity": "high",
+      "confidence": "low",
+      "category": "access-control",
+      "location": {
+        "file": "SS-016/positive_alias.rs",
+        "line": 14,
+        "column": 9
+      },
+      "evidence": "initializer `configure` writes storage without a re-initialization guard: Store :: set (& store , & DataKey :: A , & a)",
+      "remediation": "Guard initialization by checking that the contract is not already initialized before writing (for example `if env.storage().instance().has(&KEY) { return Err(Error::AlreadyInitialized) }`), or perform initialization in a constructor (`__constructor`) so it runs only at deploy time.",
+      "references": [
+        "https://developers.stellar.org/docs/learn/encyclopedia/security"
+      ],
+      "fingerprint": "e787ce6213d9bae11ca01bc0723b2982",
+      "exploitability": {
+        "reachability": "reachable",
+        "entry_point": "Settings::configure"
+      },
+      "related": [
+        "b61978a6af8bd45fc6bfa29b6d4aaeaa",
+        "c1573001211f3f31be54d9a213076072"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-b61978a6af8bd45fc6bfa29b6d4aaeaa"
+    },
+    {
+      "rule_id": "SS-011",
+      "title": "Initialization entry point without a re-initialization guard",
+      "description": "An initialization-style entry point (for example `initialize` or `init`) writes contract storage without first checking whether the contract has already been initialized. If the function stays callable after deployment, anyone can call it again to overwrite configuration or take over privileged state. This is a heuristic based on the function name and the absence of an authorization check or a storage existence read in the function or its same-file helpers.",
+      "severity": "high",
+      "confidence": "low",
+      "category": "access-control",
+      "location": {
+        "file": "SS-016/positive_alias.rs",
+        "line": 15,
+        "column": 9
+      },
+      "evidence": "initializer `configure` writes storage without a re-initialization guard: Store :: set (& store , & DataKey :: B , & b)",
+      "remediation": "Guard initialization by checking that the contract is not already initialized before writing (for example `if env.storage().instance().has(&KEY) { return Err(Error::AlreadyInitialized) }`), or perform initialization in a constructor (`__constructor`) so it runs only at deploy time.",
+      "references": [
+        "https://developers.stellar.org/docs/learn/encyclopedia/security"
+      ],
+      "fingerprint": "26666cc4530fa17a7bbbeedf8bc744b7",
+      "exploitability": {
+        "reachability": "reachable",
+        "entry_point": "Settings::configure"
+      },
+      "related": [
+        "6210cd5ef760da258b50ec6a1c4575fc",
+        "8185fc84e948a6b5c07e55f6176253ba"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-26666cc4530fa17a7bbbeedf8bc744b7"
+    },
+    {
+      "rule_id": "SS-011",
+      "title": "Initialization entry point without a re-initialization guard",
+      "description": "An initialization-style entry point (for example `initialize` or `init`) writes contract storage without first checking whether the contract has already been initialized. If the function stays callable after deployment, anyone can call it again to overwrite configuration or take over privileged state. This is a heuristic based on the function name and the absence of an authorization check or a storage existence read in the function or its same-file helpers.",
+      "severity": "high",
+      "confidence": "low",
+      "category": "access-control",
+      "location": {
+        "file": "SS-016/positive_glob.rs",
+        "line": 14,
+        "column": 9
+      },
+      "evidence": "initializer `configure` writes storage without a re-initialization guard: Instance :: set (& store , & DataKey :: A , & a)",
+      "remediation": "Guard initialization by checking that the contract is not already initialized before writing (for example `if env.storage().instance().has(&KEY) { return Err(Error::AlreadyInitialized) }`), or perform initialization in a constructor (`__constructor`) so it runs only at deploy time.",
+      "references": [
+        "https://developers.stellar.org/docs/learn/encyclopedia/security"
+      ],
+      "fingerprint": "85ba58ea7d3b573c39e8fe1ff7c2d33f",
+      "exploitability": {
+        "reachability": "reachable",
+        "entry_point": "Settings::configure"
+      },
+      "related": [
+        "878a1181fd5de08fedc6865d935505a3",
+        "e643e1d3971e442d984716915f5a110a"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-85ba58ea7d3b573c39e8fe1ff7c2d33f"
+    },
+    {
+      "rule_id": "SS-011",
+      "title": "Initialization entry point without a re-initialization guard",
+      "description": "An initialization-style entry point (for example `initialize` or `init`) writes contract storage without first checking whether the contract has already been initialized. If the function stays callable after deployment, anyone can call it again to overwrite configuration or take over privileged state. This is a heuristic based on the function name and the absence of an authorization check or a storage existence read in the function or its same-file helpers.",
+      "severity": "high",
+      "confidence": "low",
+      "category": "access-control",
+      "location": {
+        "file": "SS-016/positive_glob.rs",
+        "line": 15,
+        "column": 9
+      },
+      "evidence": "initializer `configure` writes storage without a re-initialization guard: Instance :: set (& store , & DataKey :: B , & b)",
+      "remediation": "Guard initialization by checking that the contract is not already initialized before writing (for example `if env.storage().instance().has(&KEY) { return Err(Error::AlreadyInitialized) }`), or perform initialization in a constructor (`__constructor`) so it runs only at deploy time.",
+      "references": [
+        "https://developers.stellar.org/docs/learn/encyclopedia/security"
+      ],
+      "fingerprint": "109afdfe4840337885816cbd5fdc2191",
+      "exploitability": {
+        "reachability": "reachable",
+        "entry_point": "Settings::configure"
+      },
+      "related": [
+        "1c62f4901ea8040513b94cc127a1fdd9",
+        "ea636b251be8712c2c15f747eb5151ee"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-109afdfe4840337885816cbd5fdc2191"
+    },
+    {
       "rule_id": "SS-002",
       "title": "Cross-contract call without caller authorization",
       "description": "A public contract function constructs and calls another contract client but does not call require_auth in its body or in the intra-file helper functions it calls. If the contract acts on funds or privileges it controls, an attacker may be able to trigger cross-contract effects without the caller's approval. This is a heuristic: the called contract may itself enforce authorization, or the invocation may be intentionally permissionless.",
@@ -3135,13 +3314,13 @@
         "line": 12,
         "column": 9
       },
-      "evidence": "`env.deployer()` deployment without authorization in `create`: env . deployer ()",
+      "evidence": "`env.deployer()` deployment without authorization in `create`: env . deployer () . with_current_contract (salt) . deploy (wasm)",
       "remediation": "Require authorization from the administrator or the address that owns the deployment before calling `env.deployer()`, for example `admin.require_auth()` after loading a trusted admin address from storage. Bind the authorization to the deployed address or salt where possible, and reject callers that are not allowed to deploy.",
       "references": [
         "https://developers.stellar.org/docs/learn/encyclopedia/security/authorization",
         "https://developers.stellar.org/docs/build/guides/deploying-contracts"
       ],
-      "fingerprint": "c8ed3d30736f6b19925170ef1a389b28",
+      "fingerprint": "119170d457faafa04bb2364be5c63096",
       "exploitability": {
         "reachability": "reachable",
         "entry_point": "Factory::create"
@@ -7040,7 +7219,13 @@
       "exploitability": {
         "reachability": "reachable",
         "entry_point": "Settings::configure"
-      }
+      },
+      "related": [
+        "b61978a6af8bd45fc6bfa29b6d4aaeaa",
+        "e787ce6213d9bae11ca01bc0723b2982"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-b61978a6af8bd45fc6bfa29b6d4aaeaa"
     },
     {
       "rule_id": "SS-016",
@@ -7063,7 +7248,13 @@
       "exploitability": {
         "reachability": "reachable",
         "entry_point": "Settings::configure"
-      }
+      },
+      "related": [
+        "26666cc4530fa17a7bbbeedf8bc744b7",
+        "8185fc84e948a6b5c07e55f6176253ba"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-26666cc4530fa17a7bbbeedf8bc744b7"
     },
     {
       "rule_id": "SS-016",
@@ -7086,7 +7277,13 @@
       "exploitability": {
         "reachability": "reachable",
         "entry_point": "Settings::configure"
-      }
+      },
+      "related": [
+        "85ba58ea7d3b573c39e8fe1ff7c2d33f",
+        "e643e1d3971e442d984716915f5a110a"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-85ba58ea7d3b573c39e8fe1ff7c2d33f"
     },
     {
       "rule_id": "SS-016",
@@ -7109,7 +7306,13 @@
       "exploitability": {
         "reachability": "reachable",
         "entry_point": "Settings::configure"
-      }
+      },
+      "related": [
+        "109afdfe4840337885816cbd5fdc2191",
+        "1c62f4901ea8040513b94cc127a1fdd9"
+      ],
+      "correlation_ambiguous": true,
+      "group_id": "group-109afdfe4840337885816cbd5fdc2191"
     },
     {
       "rule_id": "SS-018",
@@ -8969,11 +9172,7 @@
       "exploitability": {
         "reachability": "reachable",
         "entry_point": "Contract::load"
-      },
-      "related": [
-        "26f40bd11c8b96b541374822f06fa692"
-      ],
-      "group_id": "group-26f40bd11c8b96b541374822f06fa692"
+      }
     },
     {
       "rule_id": "SS-004",
@@ -9045,11 +9244,7 @@
       "exploitability": {
         "reachability": "reachable",
         "entry_point": "Contract::load"
-      },
-      "related": [
-        "cce83633f0bb46623afc178954a61223"
-      ],
-      "group_id": "group-4c1b130b1c40c0851bcc360e2ee36abe"
+      }
     },
     {
       "rule_id": "SS-004",
@@ -11909,6 +12104,20 @@
       ]
     },
     {
+      "id": "group-109afdfe4840337885816cbd5fdc2191",
+      "explanation": "findings share an overlapping source span (rules: SS-001, SS-011, SS-016)",
+      "rule_ids": [
+        "SS-001",
+        "SS-011",
+        "SS-016"
+      ],
+      "fingerprints": [
+        "109afdfe4840337885816cbd5fdc2191",
+        "1c62f4901ea8040513b94cc127a1fdd9",
+        "ea636b251be8712c2c15f747eb5151ee"
+      ]
+    },
+    {
       "id": "group-11d86bada61e82188159d467e30aab12",
       "explanation": "findings share an overlapping source span (rules: SS-001, SS-006, SS-025)",
       "rule_ids": [
@@ -12189,6 +12398,20 @@
       ]
     },
     {
+      "id": "group-26666cc4530fa17a7bbbeedf8bc744b7",
+      "explanation": "findings share an overlapping source span (rules: SS-001, SS-011, SS-016)",
+      "rule_ids": [
+        "SS-001",
+        "SS-011",
+        "SS-016"
+      ],
+      "fingerprints": [
+        "26666cc4530fa17a7bbbeedf8bc744b7",
+        "6210cd5ef760da258b50ec6a1c4575fc",
+        "8185fc84e948a6b5c07e55f6176253ba"
+      ]
+    },
+    {
       "id": "group-2693cc4c84faf22776dd204da8c1f8c4",
       "explanation": "findings share overlapping spans and symbols: `set_admin` (rules: SS-001, SS-006)",
       "rule_ids": [
@@ -12214,18 +12437,6 @@
         "2c0ad5f35847c792f4f0c2601a5310f3",
         "51b60ca5ffa9f7c9d2b54307b1954fc8",
         "e8bbd271b173fc302e7875bd7557d93b"
-      ]
-    },
-    {
-      "id": "group-26f40bd11c8b96b541374822f06fa692",
-      "explanation": "findings share a symbol: `load` (rules: SS-001, SS-004)",
-      "rule_ids": [
-        "SS-001",
-        "SS-004"
-      ],
-      "fingerprints": [
-        "26f40bd11c8b96b541374822f06fa692",
-        "5324ac98037688f608f5ccdcf92f3929"
       ]
     },
     {
@@ -12587,18 +12798,6 @@
       ]
     },
     {
-      "id": "group-4c1b130b1c40c0851bcc360e2ee36abe",
-      "explanation": "findings share a symbol: `load` (rules: SS-001, SS-004)",
-      "rule_ids": [
-        "SS-001",
-        "SS-004"
-      ],
-      "fingerprints": [
-        "4c1b130b1c40c0851bcc360e2ee36abe",
-        "cce83633f0bb46623afc178954a61223"
-      ]
-    },
-    {
       "id": "group-4c7bb8c7dcd42d55faab7be992707e40",
       "explanation": "findings share overlapping spans and symbols: `commit` (rules: SS-023, SS-048)",
       "rule_ids": [
@@ -12949,6 +13148,20 @@
       ]
     },
     {
+      "id": "group-85ba58ea7d3b573c39e8fe1ff7c2d33f",
+      "explanation": "findings share an overlapping source span (rules: SS-001, SS-011, SS-016)",
+      "rule_ids": [
+        "SS-001",
+        "SS-011",
+        "SS-016"
+      ],
+      "fingerprints": [
+        "85ba58ea7d3b573c39e8fe1ff7c2d33f",
+        "878a1181fd5de08fedc6865d935505a3",
+        "e643e1d3971e442d984716915f5a110a"
+      ]
+    },
+    {
       "id": "group-896f4cd2636fb46c5dc433890edbed13",
       "explanation": "findings share an overlapping source span (rules: SS-001, SS-006)",
       "rule_ids": [
@@ -13068,6 +13281,20 @@
       "fingerprints": [
         "b38aa4df2b382dc74164b6760f42ecb6",
         "b9328a393e90b88b1e97bc67b51b5fdb"
+      ]
+    },
+    {
+      "id": "group-b61978a6af8bd45fc6bfa29b6d4aaeaa",
+      "explanation": "findings share an overlapping source span (rules: SS-001, SS-011, SS-016)",
+      "rule_ids": [
+        "SS-001",
+        "SS-011",
+        "SS-016"
+      ],
+      "fingerprints": [
+        "b61978a6af8bd45fc6bfa29b6d4aaeaa",
+        "c1573001211f3f31be54d9a213076072",
+        "e787ce6213d9bae11ca01bc0723b2982"
       ]
     },
     {

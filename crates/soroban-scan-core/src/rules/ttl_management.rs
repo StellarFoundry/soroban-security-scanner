@@ -130,6 +130,42 @@ mod tests {
     }
 
     #[test]
+    fn flags_ufcs_persistent_write_without_ttl() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn put(env: Env, admin: Address, store: Persistent, v: u32) {
+                    admin.require_auth();
+                    Persistent::set(&store, &K, &v);
+                }
+            }
+            "#,
+            Box::new(TtlManagement),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-006");
+    }
+
+    #[test]
+    fn does_not_flag_ufcs_persistent_write_with_ufcs_ttl() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn put(env: Env, admin: Address, store: Persistent, v: u32) {
+                    admin.require_auth();
+                    Persistent::set(&store, &K, &v);
+                    Persistent::extend_ttl(&store, &K, 100, 1000);
+                }
+            }
+            "#,
+            Box::new(TtlManagement),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
     fn does_not_flag_instance_storage() {
         let findings = scan_rule(
             r#"

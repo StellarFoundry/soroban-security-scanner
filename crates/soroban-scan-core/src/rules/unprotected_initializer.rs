@@ -112,6 +112,23 @@ mod tests {
     }
 
     #[test]
+    fn flags_ufcs_initializer_write() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn initialize(env: Env, admin: Address, store: Persistent) {
+                    Persistent::set(&store, &ADMIN, &admin);
+                }
+            }
+            "#,
+            Box::new(UnprotectedInitializer),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-011");
+    }
+
+    #[test]
     fn does_not_flag_when_guard_reads_storage() {
         let findings = scan_rule(
             r#"

@@ -25,6 +25,15 @@ pub const STORAGE_ITERATORS: &[&str] = &["iter", "keys", "values"];
 /// Method names that manage TTL.
 pub const TTL_MANAGERS: &[&str] = &["extend_ttl", "set_ttl", "bump"];
 
+/// Lowercase path fragments that identify a resolved Soroban storage type.
+const STORAGE_TYPE_HINTS: &[&str] = &["storage", "persistent", "temporary", "instance"];
+
+/// Whether a rendered call context resolves to a Soroban storage type.
+fn is_storage_context(context: &str) -> bool {
+    let lower = context.to_ascii_lowercase();
+    STORAGE_TYPE_HINTS.iter().any(|hint| lower.contains(hint))
+}
+
 /// Panic-prone method calls.
 pub const PANIC_METHODS: &[&str] = &["unwrap", "expect"];
 
@@ -484,13 +493,30 @@ impl Facts {
     }
 
     /// Storage mutation calls.
+    ///
+    /// Includes both method-call form (`env.storage().persistent().set(..)`)
+    /// and UFCS form (`Persistent::set(&store, ..)`) on resolved storage types.
     pub fn storage_mutations(&self) -> Vec<&CallFact> {
-        self.method_calls
+        let mut mutations: Vec<&CallFact> = self
+            .method_calls
             .iter()
             .filter(|c| {
                 STORAGE_MUTATORS.contains(&c.name.as_str())
                     && c.context.to_ascii_lowercase().contains("storage")
             })
+            .chain(self.function_calls.iter().filter(|c| {
+                STORAGE_MUTATORS.contains(&c.name.as_str()) && is_storage_context(&c.context)
+            }))
+            .collect();
+        mutations.sort_by_key(|c| (c.start_byte, c.line, c.column));
+        mutations
+    }
+
+    /// Storage value mutations, excluding TTL-only maintenance calls.
+    pub fn value_mutations(&self) -> Vec<&CallFact> {
+        self.storage_mutations()
+            .into_iter()
+            .filter(|c| !TTL_MANAGERS.contains(&c.name.as_str()))
             .collect()
     }
 
@@ -518,6 +544,9 @@ impl Facts {
         self.method_calls
             .iter()
             .filter(|c| TTL_MANAGERS.contains(&c.name.as_str()))
+            .chain(self.function_calls.iter().filter(|c| {
+                TTL_MANAGERS.contains(&c.name.as_str()) && is_storage_context(&c.context)
+            }))
             .collect()
     }
 
