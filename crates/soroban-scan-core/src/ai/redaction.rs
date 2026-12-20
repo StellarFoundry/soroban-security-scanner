@@ -270,10 +270,15 @@ fn redact_assignments_in_line(line: &str) -> String {
             continue;
         }
 
-        let Some((value_start, value_end, quoted)) = assignment_value(line, index + 1) else {
+        let Some((value_start, mut value_end, quoted)) = assignment_value(line, index + 1) else {
             index += ch.len_utf8();
             continue;
         };
+        if !quoted {
+            if let Some(end) = scheme_qualified_value_end(line, value_start, value_end) {
+                value_end = end;
+            }
+        }
         let value = &line[value_start..value_end];
         if value.is_empty() || value.starts_with('[') {
             index = value_end.max(index + 1);
@@ -328,7 +333,7 @@ fn is_secret_key(key: &str) -> bool {
     if key.is_empty() {
         return false;
     }
-    if key == "apikey" || key == "authorization" {
+    if key == "apikey" {
         return true;
     }
     [
@@ -340,9 +345,37 @@ fn is_secret_key(key: &str) -> bool {
         "private_key",
         "access_key",
         "credential",
+        "authorization",
     ]
     .iter()
     .any(|needle| key == *needle || key.ends_with(&format!("_{needle}")))
+}
+
+/// Extends a scheme-prefixed header value to the end of the line.
+///
+/// `Authorization: Basic <base64>` and `Digest key=value, ...` only have the
+/// short scheme word parsed by `assignment_value`; the credential itself is
+/// whitespace-separated after it. When the value starts with a known auth
+/// scheme, the whole header value is consumed so no credential fragment leaks.
+fn scheme_qualified_value_end(line: &str, value_start: usize, value_end: usize) -> Option<usize> {
+    let scheme = &line[value_start..value_end];
+    if !matches!(
+        scheme.to_ascii_lowercase().as_str(),
+        "basic" | "bearer" | "digest" | "negotiate" | "ntlm"
+    ) {
+        return None;
+    }
+    let rest = &line[value_end..];
+    let trimmed_start = rest.trim_start_matches([' ', '\t']);
+    if trimmed_start.len() == rest.len() {
+        return None;
+    }
+    let credential_start = line.len() - trimmed_start.len();
+    let credential = trimmed_start.trim_end_matches(['\r', '\n']);
+    if credential.trim().is_empty() {
+        return None;
+    }
+    Some(credential_start + credential.len())
 }
 
 /// Finds an assignment value after a delimiter.
@@ -423,6 +456,34 @@ mod tests {
         let redacted = redact(input);
         assert!(!redacted.contains("eyJhbGci"), "{redacted}");
         assert!(redacted.contains(REDACTED), "{redacted}");
+    }
+
+    #[test]
+    fn redacts_scheme_qualified_authorization_credentials() {
+        let input = concat!(
+            "Authorization: Basic dXNlcjpwYXNzd29yZA==\n",
+            "Authorization: Digest username=\"Mufasa\", realm=\"testrealm@host.com\", response=\"6629fae49393a05397450978507c4ef1\"\n",
+            "authorization: bearer abcdefghijklmnopqrstuvwxyz0123456789\n",
+            "Proxy-Authorization: Basic cHJveHk6c2VjcmV0\n",
+            "PROXY-AUTHORIZATION: Digest username=\"proxyuser\", response=\"deadbeefcafe\"\n",
+        );
+        let redacted = redact(input);
+        for secret in [
+            "Basic dXNlcjpwYXNzd29yZA==",
+            "dXNlcjpwYXNzd29yZA==",
+            "Mufasa",
+            "6629fae49393a05397450978507c4ef1",
+            "abcdefghijklmnopqrstuvwxyz0123456789",
+            "Basic cHJveHk6c2VjcmV0",
+            "cHJveHk6c2VjcmV0",
+            "proxyuser",
+            "deadbeefcafe",
+        ] {
+            assert!(!redacted.contains(secret), "leaked {secret}: {redacted}");
+        }
+        assert!(redacted.contains("Authorization: [REDACTED]"), "{redacted}");
+        assert!(redacted.contains("Proxy-Authorization: [REDACTED]"), "{redacted}");
+        assert!(redacted.contains("PROXY-AUTHORIZATION: [REDACTED]"), "{redacted}");
     }
 
     #[test]
