@@ -178,14 +178,41 @@ fn unbounded_type(type_text: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether a `.len()` comparison constrains `param` before the publish.
+/// Whether a `.len()` comparison constrains `param` by an upper bound before
+/// the publish.
+///
+/// Non-empty checks (`len > 0`, `len >= 1`) and minimum checks (`len < 1`,
+/// `len <= 0`) are lower bounds, not size caps, so they do not suppress the
+/// finding. Only comparisons against a numeric threshold above one count.
 fn has_length_bound(facts: &Facts, param: &str, line: usize, column: usize) -> bool {
     facts.comparisons.iter().any(|comparison| {
         matches!(comparison.op.as_str(), "<" | "<=" | ">" | ">=")
             && (comparison.line, comparison.column) <= (line, column)
             && contains_ident(&comparison.text, "len")
             && contains_ident(&comparison.text, param)
+            && has_literal_above_one(&comparison.text)
     })
+}
+
+fn has_literal_above_one(text: &str) -> bool {
+    let mut token = String::new();
+    for character in text.chars().chain(std::iter::once(' ')) {
+        if character.is_ascii_alphanumeric() || character == '_' {
+            token.push(character);
+            continue;
+        }
+        if !token.is_empty() {
+            let digits: String = token.chars().filter(|c| *c != '_').collect();
+            if !digits.is_empty()
+                && digits.chars().all(|c| c.is_ascii_digit())
+                && digits.parse::<u64>().is_ok_and(|value| value > 1)
+            {
+                return true;
+            }
+            token.clear();
+        }
+    }
+    false
 }
 
 /// Whether `needle` appears in `haystack` as a whole identifier.
@@ -296,6 +323,30 @@ mod tests {
             Box::new(UnboundedEventPayload),
         );
         assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn flags_payload_with_only_non_empty_or_lower_bound_checks() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn record(env: Env, items: Vec<Address>) {
+                    if items.len() > 0 {
+                        env.events().publish(symbol_short!("record"), items);
+                    }
+                }
+                pub fn note(env: Env, memo: String) {
+                    if memo.len() < 1 {
+                        panic!("empty");
+                    }
+                    env.events().publish(symbol_short!("note"), memo);
+                }
+            }
+            "#,
+            Box::new(UnboundedEventPayload),
+        );
+        assert_eq!(findings.len(), 2, "got: {findings:#?}");
     }
 
     #[test]

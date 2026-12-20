@@ -80,6 +80,27 @@ mod tests {
     }
 
     #[test]
+    fn flags_unsafe_declaration_forms() {
+        let findings = scan_rule(
+            r#"
+            unsafe fn raw(ptr: *const u8) -> u8 {
+                *ptr
+            }
+            unsafe trait Marker {}
+            unsafe impl Marker for u8 {}
+            #[contractimpl]
+            impl C {
+                pub fn f(p: *const u8) {
+                    unsafe { std::ptr::read(p); }
+                }
+            }
+            "#,
+            Box::new(UnsafeCode),
+        );
+        assert_eq!(findings.len(), 4, "got: {findings:#?}");
+    }
+
+    #[test]
     fn does_not_flag_safe_code() {
         let findings = scan_rule(
             "#[contractimpl]\nimpl C { pub fn f(x: u32) -> u32 { x + 1 } }\n",
