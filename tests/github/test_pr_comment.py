@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[2] / ".github" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import pr_comment  # noqa: E402
+
+
+BOT = "github-actions[bot]"
+
+
+def bot_comment(comment_id, body):
+    return {"id": comment_id, "body": body, "user": {"login": BOT}}
 
 
 class FakeGh:
@@ -34,6 +43,7 @@ class FakeGh:
             comment = {
                 "id": self.next_id,
                 "body": payload["body"],
+                "user": {"login": BOT},
             }
             self.next_id += 1
             self.comments.append(comment)
@@ -69,8 +79,12 @@ class StickyCommentTests(unittest.TestCase):
     def test_creates_when_no_marked_comment_exists(self):
         fake = FakeGh(
             comments=[
-                {"id": 1, "body": "unrelated review comment"},
-                {"id": 2, "body": "another comment"},
+                {
+                    "id": 1,
+                    "body": "unrelated review comment",
+                    "user": {"login": BOT},
+                },
+                {"id": 2, "body": "another comment", "user": {"login": BOT}},
             ]
         )
         summary = pr_comment.upsert_sticky_comment(
@@ -87,10 +101,7 @@ class StickyCommentTests(unittest.TestCase):
     def test_updates_the_existing_marked_comment(self):
         fake = FakeGh(
             comments=[
-                {
-                    "id": 7,
-                    "body": f"{pr_comment.MARKER}\nold summary",
-                }
+                bot_comment(7, f"{pr_comment.MARKER}\nold summary"),
             ]
         )
         summary = pr_comment.upsert_sticky_comment(
@@ -104,9 +115,9 @@ class StickyCommentTests(unittest.TestCase):
     def test_deletes_duplicate_marked_comments(self):
         fake = FakeGh(
             comments=[
-                {"id": 7, "body": f"{pr_comment.MARKER}\nfirst"},
-                {"id": 8, "body": f"{pr_comment.MARKER}\nsecond"},
-                {"id": 9, "body": "not the scanner"},
+                bot_comment(7, f"{pr_comment.MARKER}\nfirst"),
+                bot_comment(8, f"{pr_comment.MARKER}\nsecond"),
+                bot_comment(9, "not the scanner"),
             ]
         )
         summary = pr_comment.upsert_sticky_comment(
@@ -119,7 +130,7 @@ class StickyCommentTests(unittest.TestCase):
 
     def test_dry_run_reads_but_does_not_write(self):
         fake = FakeGh(
-            comments=[{"id": 7, "body": f"{pr_comment.MARKER}\nold"}]
+            comments=[bot_comment(7, f"{pr_comment.MARKER}\nold")]
         )
         summary = pr_comment.upsert_sticky_comment(
             "owner/repo", 36, "new", dry_run=True, runner=fake
@@ -128,6 +139,103 @@ class StickyCommentTests(unittest.TestCase):
         self.assertEqual(len(fake.calls), 1)
         self.assertNotIn("--method", fake.calls[0][0])
         self.assertIn("old", fake.comments[0]["body"])
+
+    def test_foreign_marked_comment_before_bot_comment_is_ignored(self):
+        foreign_body = f"{pr_comment.MARKER}\nforeign content"
+        fake = FakeGh(
+            comments=[
+                {"id": 5, "body": foreign_body, "user": {"login": "outsider"}},
+                bot_comment(7, f"{pr_comment.MARKER}\nold bot comment"),
+                {"id": 8, "body": foreign_body, "user": {"login": "outsider"}},
+            ]
+        )
+        summary = pr_comment.upsert_sticky_comment(
+            "owner/repo", 36, "### Scan\n\nlatest", runner=fake
+        )
+        self.assertEqual(summary["action"], "updated")
+        self.assertEqual(summary["comment_id"], 7)
+        self.assertEqual(summary["duplicates_deleted"], 0)
+        self.assertEqual(
+            [comment["id"] for comment in fake.comments], [5, 7, 8]
+        )
+        self.assertEqual(fake.comments[0]["body"], foreign_body)
+        self.assertEqual(fake.comments[2]["body"], foreign_body)
+        self.assertIn("latest", fake.comments[1]["body"])
+
+    def test_creates_when_only_foreign_marked_comments_exist(self):
+        foreign_body = f"{pr_comment.MARKER}\nforeign content"
+        fake = FakeGh(
+            comments=[
+                {"id": 5, "body": foreign_body, "user": {"login": "outsider"}}
+            ]
+        )
+        summary = pr_comment.upsert_sticky_comment(
+            "owner/repo", 36, "### Scan\n\nnew", runner=fake
+        )
+        self.assertEqual(summary["action"], "created")
+        self.assertEqual(summary["duplicates_deleted"], 0)
+        self.assertEqual(len(fake.comments), 2)
+        self.assertEqual(fake.comments[0]["body"], foreign_body)
+        self.assertEqual(fake.comments[1]["user"]["login"], BOT)
+
+    def test_marked_comment_without_user_is_ignored(self):
+        foreign_body = f"{pr_comment.MARKER}\nno author"
+        fake = FakeGh(comments=[{"id": 5, "body": foreign_body}])
+        summary = pr_comment.upsert_sticky_comment(
+            "owner/repo", 36, "### Scan\n\nnew", runner=fake
+        )
+        self.assertEqual(summary["action"], "created")
+        self.assertEqual(fake.comments[0]["body"], foreign_body)
+
+    def test_configured_author_is_used(self):
+        fake = FakeGh(
+            comments=[
+                bot_comment(7, f"{pr_comment.MARKER}\nold actions comment"),
+                {
+                    "id": 8,
+                    "body": f"{pr_comment.MARKER}\nold app comment",
+                    "user": {"login": "my-app[bot]"},
+                },
+            ]
+        )
+        summary = pr_comment.upsert_sticky_comment(
+            "owner/repo",
+            36,
+            "### Scan\n\nnew",
+            author="my-app[bot]",
+            runner=fake,
+        )
+        self.assertEqual(summary["comment_id"], 8)
+        self.assertEqual(summary["duplicates_deleted"], 0)
+        self.assertEqual([comment["id"] for comment in fake.comments], [7, 8])
+
+    def test_env_configured_token_user_is_used(self):
+        fake = FakeGh(
+            comments=[
+                bot_comment(7, f"{pr_comment.MARKER}\nold actions comment"),
+                {
+                    "id": 8,
+                    "body": f"{pr_comment.MARKER}\nold token comment",
+                    "user": {"login": "TokenUser"},
+                },
+            ]
+        )
+        with mock.patch.dict(
+            os.environ, {pr_comment.AUTHOR_ENV: "tokenuser"}, clear=False
+        ):
+            summary = pr_comment.upsert_sticky_comment(
+                "owner/repo", 36, "### Scan\n\nnew", runner=fake
+            )
+        self.assertEqual(summary["comment_id"], 8)
+        self.assertEqual([comment["id"] for comment in fake.comments], [7, 8])
+
+    def test_find_marked_comments_filters_by_author(self):
+        comments = [
+            {"id": 5, "body": pr_comment.MARKER, "user": {"login": "outsider"}},
+            {"id": 7, "body": pr_comment.MARKER, "user": {"login": BOT}},
+        ]
+        marked = pr_comment.find_marked_comments(comments)
+        self.assertEqual([comment["id"] for comment in marked], [7])
 
 
 class EventNumberTests(unittest.TestCase):

@@ -116,6 +116,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOROBAN_SCAN_BOT_LOGIN: ${{ vars.SOROBAN_SCAN_BOT_LOGIN || 'github-actions[bot]' }}
         run: |
           total=$(jq '.findings | length' results.json)
           {
