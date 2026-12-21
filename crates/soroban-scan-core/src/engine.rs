@@ -834,10 +834,12 @@ impl CompiledWaiver {
 /// Compiles configured waivers deterministically.
 ///
 /// An expired waiver is reported as a `CONFIG-003` error and never suppresses a
-/// finding: expiry restores the finding to the normal gate. Invalid entries are
-/// reported as `CONFIG-004` errors and stay visible in the audit report.
+/// finding: expiry restores the finding to the normal gate. Invalid entries,
+/// including waivers for rule ids absent from the registry, are reported as
+/// `CONFIG-004` errors and stay visible in the audit report.
 fn compile_waivers(
     config: &ScanConfig,
+    registry: &RuleRegistry,
     today: &str,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<CompiledWaiver> {
@@ -884,6 +886,21 @@ fn compile_waivers(
             let owner = waiver.owner.trim().to_string();
             let reason = waiver.reason.trim().to_string();
             let expires = waiver.expires.trim().to_string();
+            let rule_label = waiver.rule_label();
+            if valid
+                && !rule_label.eq_ignore_ascii_case(crate::config::ALL_SUPPRESSION_RULES)
+                && registry.by_id(&rule_label).is_none()
+            {
+                diagnostics.push(Diagnostic::error(
+                    DiagnosticCode::InvalidWaiver,
+                    format!(
+                        "waiver for '{}' references unknown rule id {rule_label} and will not \
+                         suppress findings",
+                        waiver.path.trim()
+                    ),
+                    None,
+                ));
+            }
             let expired = valid && waiver.is_expired_on(today);
             if expired {
                 diagnostics.push(Diagnostic::error(
@@ -1484,7 +1501,7 @@ pub fn scan_with_hooks(
     // Waivers run after configured suppressions. A waiver suppresses only while
     // it is unexpired; an expired entry is reported as an error and leaves the
     // finding in the gate.
-    let mut compiled_waivers = compile_waivers(config, &today, &mut diagnostics);
+    let mut compiled_waivers = compile_waivers(config, registry, &today, &mut diagnostics);
     findings.retain(|finding| {
         let file = normalize_rel(&finding.location.file);
         let mut chosen: Option<usize> = None;
@@ -3473,6 +3490,33 @@ mod tests {
             .iter()
             .any(|diagnostic| diagnostic.code == DiagnosticCode::WaiverExpired));
         assert_eq!(outcome.waivers[0].matched, 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unknown_waiver_rule_id_is_reported_even_when_path_matches_findings() {
+        let (root, loaded) = project_with_source("waiver-unknown-rule", "fn a() {}\n");
+        let registry = located_registry(Severity::High, 1);
+        let config = ScanConfig {
+            waivers: vec![waiver("src/**", "SS-999", "2999-12-31")],
+            ..ScanConfig::default()
+        };
+        let outcome = scan(&loaded, &registry, &config);
+
+        assert_eq!(outcome.findings.len(), 1);
+        assert_eq!(outcome.waivers[0].matched, 1);
+        assert!(!outcome.waivers[0].applied);
+        assert_eq!(outcome.waivers[0].findings_suppressed, 0);
+        let diagnostic = outcome
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.code == DiagnosticCode::InvalidWaiver)
+            .expect("unknown waiver rule diagnostic");
+        assert!(diagnostic.message.contains("SS-999"), "{diagnostic:?}");
+        assert!(
+            diagnostic.message.contains("unknown rule id"),
+            "{diagnostic:?}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
