@@ -6166,6 +6166,39 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
+                  "uri": "SS-048/negative.rs"
+                },
+                "region": {
+                  "startColumn": 9,
+                  "startLine": 16
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "Unbounded event payload — event publish in `record` includes user-controlled `Vec` parameter `items` with no visible length bound: env . events () . publish ((symbol_short ! (\"record\") ,) , items)"
+          },
+          "partialFingerprints": {
+            "sorobanScanFingerprint": "a2323ecd9bf7a8a6bd7a527fe63ff67a"
+          },
+          "properties": {
+            "category": "events",
+            "confidence": "medium",
+            "groupId": "group-50b36a6b3fde2c3bacc7282f1ddd203c",
+            "relatedIds": [
+              "50b36a6b3fde2c3bacc7282f1ddd203c"
+            ],
+            "remediation": "Bound the payload before publishing: reject values above a documented maximum with `if value.len() > MAX { return Err(...) }`, publish only a fixed-size summary such as a count or a hash, and keep unbounded collections and strings in storage rather than in events.",
+            "severity": "medium"
+          },
+          "ruleId": "SS-048"
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
                   "uri": "SS-048/positive.rs"
                 },
                 "region": {
@@ -10680,6 +10713,10 @@
           "properties": {
             "category": "error-handling",
             "confidence": "medium",
+            "groupId": "group-50b36a6b3fde2c3bacc7282f1ddd203c",
+            "relatedIds": [
+              "a2323ecd9bf7a8a6bd7a527fe63ff67a"
+            ],
             "remediation": "Return a `Result` with a typed contract error instead of panicking, so callers can handle failure. Replace `unwrap`/`expect` on fallible operations with `?`, `unwrap_or`, `unwrap_or_default`, or explicit matching.",
             "severity": "low"
           },
@@ -11318,93 +11355,6 @@
             "severity": "low"
           },
           "ruleId": "SS-006"
-        },
-        {
-          "level": "note",
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "SS-006/negative.rs"
-                },
-                "region": {
-                  "startColumn": 9,
-                  "startLine": 11
-                }
-              }
-            }
-          ],
-          "message": {
-            "text": "Privileged state change without an event — privileged storage change without an event in `set_admin`: env . storage () . persistent () . set (& key , & new_admin)"
-          },
-          "partialFingerprints": {
-            "sorobanScanFingerprint": "db15008d98997c471df9c96c5c7b5e5d"
-          },
-          "properties": {
-            "category": "events",
-            "confidence": "low",
-            "remediation": "Publish an event with `env.events().publish(...)` for every privileged state change, including the old and new values where practical. Keep the event schema stable so indexers can rely on it.",
-            "severity": "low"
-          },
-          "ruleId": "SS-010"
-        },
-        {
-          "level": "note",
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "SS-006/negative2.rs"
-                },
-                "region": {
-                  "startColumn": 9,
-                  "startLine": 11
-                }
-              }
-            }
-          ],
-          "message": {
-            "text": "Privileged state change without an event — privileged storage change without an event in `set_admin`: env . storage () . persistent () . set (& key , & new_admin)"
-          },
-          "partialFingerprints": {
-            "sorobanScanFingerprint": "1a5ca62ca1d307515ea59c92b3265db7"
-          },
-          "properties": {
-            "category": "events",
-            "confidence": "low",
-            "remediation": "Publish an event with `env.events().publish(...)` for every privileged state change, including the old and new values where practical. Keep the event schema stable so indexers can rely on it.",
-            "severity": "low"
-          },
-          "ruleId": "SS-010"
-        },
-        {
-          "level": "note",
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "SS-006/negative3.rs"
-                },
-                "region": {
-                  "startColumn": 9,
-                  "startLine": 11
-                }
-              }
-            }
-          ],
-          "message": {
-            "text": "Privileged state change without an event — privileged storage change without an event in `set_admin`: env . storage () . persistent () . set (& key , & new_admin)"
-          },
-          "partialFingerprints": {
-            "sorobanScanFingerprint": "23fe17e7cf9631aa532db425dc506842"
-          },
-          "properties": {
-            "category": "events",
-            "confidence": "low",
-            "remediation": "Publish an event with `env.events().publish(...)` for every privileged state change, including the old and new values where practical. Keep the event schema stable so indexers can rely on it.",
-            "severity": "low"
-          },
-          "ruleId": "SS-010"
         },
         {
           "level": "note",
@@ -13279,35 +13229,6 @@
             "relatedIds": [
               "609fa930812061c84a9387e8e72f861e"
             ],
-            "remediation": "Publish an event with `env.events().publish(...)` for every privileged state change, including the old and new values where practical. Keep the event schema stable so indexers can rely on it.",
-            "severity": "low"
-          },
-          "ruleId": "SS-010"
-        },
-        {
-          "level": "note",
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
-                  "uri": "SS-046/negative2.rs"
-                },
-                "region": {
-                  "startColumn": 9,
-                  "startLine": 21
-                }
-              }
-            }
-          ],
-          "message": {
-            "text": "Privileged state change without an event — privileged storage change without an event in `set_b`: env . storage () . temporary () . set (& DataKey :: Meta (user) , & Meta { owner : 2 })"
-          },
-          "partialFingerprints": {
-            "sorobanScanFingerprint": "991c775750cb4b44e4e2dbe85bf76e78"
-          },
-          "properties": {
-            "category": "events",
-            "confidence": "low",
             "remediation": "Publish an event with `env.events().publish(...)` for every privileged state change, including the old and new values where practical. Keep the event schema stable so indexers can rely on it.",
             "severity": "low"
           },

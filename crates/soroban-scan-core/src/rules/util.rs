@@ -1041,6 +1041,42 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
         visit::visit_expr_unsafe(self, node);
         self.unsafe_depth -= 1;
     }
+
+    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+        if let syn::Safety::Unsafe(unsafe_token) = &node.sig.safety {
+            let (line, column) = span_line_col(unsafe_token);
+            self.facts.has_unsafe = true;
+            self.facts.unsafe_locations.push((line, column));
+        }
+        visit::visit_item_fn(self, node);
+    }
+
+    fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
+        if let Some(unsafe_token) = &node.unsafety {
+            let (line, column) = span_line_col(unsafe_token);
+            self.facts.has_unsafe = true;
+            self.facts.unsafe_locations.push((line, column));
+        }
+        visit::visit_item_impl(self, node);
+    }
+
+    fn visit_item_trait(&mut self, node: &'ast syn::ItemTrait) {
+        if let Some(unsafe_token) = &node.unsafety {
+            let (line, column) = span_line_col(unsafe_token);
+            self.facts.has_unsafe = true;
+            self.facts.unsafe_locations.push((line, column));
+        }
+        visit::visit_item_trait(self, node);
+    }
+
+    fn visit_item_foreign_mod(&mut self, node: &'ast syn::ItemForeignMod) {
+        if let Some(unsafe_token) = &node.unsafety {
+            let (line, column) = span_line_col(unsafe_token);
+            self.facts.has_unsafe = true;
+            self.facts.unsafe_locations.push((line, column));
+        }
+        visit::visit_item_foreign_mod(self, node);
+    }
 }
 
 /// Extracts facts from a block.

@@ -185,7 +185,7 @@
     "files_skipped": 0,
     "rules_run": 47,
     "rules_skipped": 0,
-    "findings_raw": 411,
+    "findings_raw": 408,
     "findings_rejected": 0,
     "suppressions_detected": 0,
     "findings_suppressed": 0,
@@ -203,7 +203,7 @@
       "cross-contract": 95,
       "dependencies": 3,
       "error-handling": 31,
-      "events": 26,
+      "events": 23,
       "resource-usage": 3,
       "storage": 107,
       "token": 44,
@@ -258,7 +258,7 @@
       {
         "rule_id": "SS-010",
         "duration": "under_1s",
-        "findings": 22
+        "findings": 18
       },
       {
         "rule_id": "SS-011",
@@ -438,7 +438,7 @@
       {
         "rule_id": "SS-048",
         "duration": "under_1s",
-        "findings": 2
+        "findings": 3
       },
       {
         "rule_id": "SS-049",
@@ -5660,6 +5660,34 @@
       "confidence": "medium",
       "category": "events",
       "location": {
+        "file": "SS-048/negative.rs",
+        "line": 16,
+        "column": 9
+      },
+      "evidence": "event publish in `record` includes user-controlled `Vec` parameter `items` with no visible length bound: env . events () . publish ((symbol_short ! (\"record\") ,) , items)",
+      "remediation": "Bound the payload before publishing: reject values above a documented maximum with `if value.len() > MAX { return Err(...) }`, publish only a fixed-size summary such as a count or a hash, and keep unbounded collections and strings in storage rather than in events.",
+      "references": [
+        "https://developers.stellar.org/docs/learn/encyclopedia/events",
+        "https://developers.stellar.org/docs/learn/encyclopedia/security"
+      ],
+      "fingerprint": "a2323ecd9bf7a8a6bd7a527fe63ff67a",
+      "exploitability": {
+        "reachability": "reachable",
+        "entry_point": "Contract::record"
+      },
+      "related": [
+        "50b36a6b3fde2c3bacc7282f1ddd203c"
+      ],
+      "group_id": "group-50b36a6b3fde2c3bacc7282f1ddd203c"
+    },
+    {
+      "rule_id": "SS-048",
+      "title": "Unbounded event payload",
+      "description": "Publishing an unbounded `Vec`, `Map`, `Bytes`, or `String` in an event lets a caller choose the payload size. Events are written to the ledger, so an oversized payload raises fees and can exceed transaction or ledger limits, making the emission fail or the transaction unaffordable.",
+      "severity": "medium",
+      "confidence": "medium",
+      "category": "events",
+      "location": {
         "file": "SS-048/positive.rs",
         "line": 11,
         "column": 9
@@ -9432,7 +9460,11 @@
       "exploitability": {
         "reachability": "reachable",
         "entry_point": "Contract::record"
-      }
+      },
+      "related": [
+        "a2323ecd9bf7a8a6bd7a527fe63ff67a"
+      ],
+      "group_id": "group-50b36a6b3fde2c3bacc7282f1ddd203c"
     },
     {
       "rule_id": "SS-004",
@@ -9952,75 +9984,6 @@
       ],
       "correlation_ambiguous": true,
       "group_id": "group-081e0141f5201a517f311d3ea111a6c4"
-    },
-    {
-      "rule_id": "SS-010",
-      "title": "Privileged state change without an event",
-      "description": "A contract entry point mutates a storage key that looks like privileged configuration (for example admin, owner, pause, params, fees, or oracle) without publishing an event. Off-chain indexers and users rely on events to observe critical changes; without one, the change is invisible to monitoring and incident response.",
-      "severity": "low",
-      "confidence": "low",
-      "category": "events",
-      "location": {
-        "file": "SS-006/negative.rs",
-        "line": 11,
-        "column": 9
-      },
-      "evidence": "privileged storage change without an event in `set_admin`: env . storage () . persistent () . set (& key , & new_admin)",
-      "remediation": "Publish an event with `env.events().publish(...)` for every privileged state change, including the old and new values where practical. Keep the event schema stable so indexers can rely on it.",
-      "references": [
-        "https://developers.stellar.org/docs/learn/encyclopedia/events"
-      ],
-      "fingerprint": "db15008d98997c471df9c96c5c7b5e5d",
-      "exploitability": {
-        "reachability": "reachable",
-        "entry_point": "Vault::set_admin"
-      }
-    },
-    {
-      "rule_id": "SS-010",
-      "title": "Privileged state change without an event",
-      "description": "A contract entry point mutates a storage key that looks like privileged configuration (for example admin, owner, pause, params, fees, or oracle) without publishing an event. Off-chain indexers and users rely on events to observe critical changes; without one, the change is invisible to monitoring and incident response.",
-      "severity": "low",
-      "confidence": "low",
-      "category": "events",
-      "location": {
-        "file": "SS-006/negative2.rs",
-        "line": 11,
-        "column": 9
-      },
-      "evidence": "privileged storage change without an event in `set_admin`: env . storage () . persistent () . set (& key , & new_admin)",
-      "remediation": "Publish an event with `env.events().publish(...)` for every privileged state change, including the old and new values where practical. Keep the event schema stable so indexers can rely on it.",
-      "references": [
-        "https://developers.stellar.org/docs/learn/encyclopedia/events"
-      ],
-      "fingerprint": "1a5ca62ca1d307515ea59c92b3265db7",
-      "exploitability": {
-        "reachability": "reachable",
-        "entry_point": "Vault::set_admin"
-      }
-    },
-    {
-      "rule_id": "SS-010",
-      "title": "Privileged state change without an event",
-      "description": "A contract entry point mutates a storage key that looks like privileged configuration (for example admin, owner, pause, params, fees, or oracle) without publishing an event. Off-chain indexers and users rely on events to observe critical changes; without one, the change is invisible to monitoring and incident response.",
-      "severity": "low",
-      "confidence": "low",
-      "category": "events",
-      "location": {
-        "file": "SS-006/negative3.rs",
-        "line": 11,
-        "column": 9
-      },
-      "evidence": "privileged storage change without an event in `set_admin`: env . storage () . persistent () . set (& key , & new_admin)",
-      "remediation": "Publish an event with `env.events().publish(...)` for every privileged state change, including the old and new values where practical. Keep the event schema stable so indexers can rely on it.",
-      "references": [
-        "https://developers.stellar.org/docs/learn/encyclopedia/events"
-      ],
-      "fingerprint": "23fe17e7cf9631aa532db425dc506842",
-      "exploitability": {
-        "reachability": "reachable",
-        "entry_point": "Vault::set_admin"
-      }
     },
     {
       "rule_id": "SS-006",
@@ -11566,29 +11529,6 @@
       "group_id": "group-609fa930812061c84a9387e8e72f861e"
     },
     {
-      "rule_id": "SS-010",
-      "title": "Privileged state change without an event",
-      "description": "A contract entry point mutates a storage key that looks like privileged configuration (for example admin, owner, pause, params, fees, or oracle) without publishing an event. Off-chain indexers and users rely on events to observe critical changes; without one, the change is invisible to monitoring and incident response.",
-      "severity": "low",
-      "confidence": "low",
-      "category": "events",
-      "location": {
-        "file": "SS-046/negative2.rs",
-        "line": 21,
-        "column": 9
-      },
-      "evidence": "privileged storage change without an event in `set_b`: env . storage () . temporary () . set (& DataKey :: Meta (user) , & Meta { owner : 2 })",
-      "remediation": "Publish an event with `env.events().publish(...)` for every privileged state change, including the old and new values where practical. Keep the event schema stable so indexers can rely on it.",
-      "references": [
-        "https://developers.stellar.org/docs/learn/encyclopedia/events"
-      ],
-      "fingerprint": "991c775750cb4b44e4e2dbe85bf76e78",
-      "exploitability": {
-        "reachability": "reachable",
-        "entry_point": "Contract::set_b"
-      }
-    },
-    {
       "rule_id": "SS-006",
       "title": "Persistent storage write without TTL management",
       "description": "A contract entry point writes to persistent storage but does not call `extend_ttl`, `set_ttl`, or `bump` in the same function or in the intra-file helpers it calls. Persistent entries have a time-to-live; if it is not extended, stored data can expire and be lost. TTL may legitimately be managed elsewhere (for example in a separate maintenance entry point), so this is a low-confidence signal.",
@@ -12836,6 +12776,18 @@
       "fingerprints": [
         "509268ab4a288383acf40b26c7d4f0cb",
         "fbf6d16b047d6733f4408c670b9ca2ee"
+      ]
+    },
+    {
+      "id": "group-50b36a6b3fde2c3bacc7282f1ddd203c",
+      "explanation": "findings share a symbol: `record` (rules: SS-004, SS-048)",
+      "rule_ids": [
+        "SS-004",
+        "SS-048"
+      ],
+      "fingerprints": [
+        "50b36a6b3fde2c3bacc7282f1ddd203c",
+        "a2323ecd9bf7a8a6bd7a527fe63ff67a"
       ]
     },
     {

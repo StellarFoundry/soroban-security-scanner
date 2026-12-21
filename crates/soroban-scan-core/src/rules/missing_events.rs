@@ -7,7 +7,7 @@ use crate::finding::Finding;
 use crate::rule::{Rule, RuleMetadata};
 use crate::severity::Severity;
 
-use super::util::{contract_entry_functions, location_for};
+use super::util::{contract_entry_functions, location_for, CallFact, Facts};
 
 /// Storage-key substrings that usually identify privileged configuration.
 pub const PRIVILEGED_KEY_HINTS: &[&str] = &[
@@ -71,7 +71,10 @@ impl Rule for MissingEvents {
                     continue;
                 }
                 for mutation in facts.storage_mutations() {
-                    if !mentions_privileged_key(&mutation.text) {
+                    let Some(key) = storage_key(mutation, &facts) else {
+                        continue;
+                    };
+                    if !mentions_privileged_key(key) {
                         continue;
                     }
                     let location = location_for(ctx, source, mutation.line, mutation.column);
@@ -89,6 +92,25 @@ impl Rule for MissingEvents {
 fn mentions_privileged_key(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     PRIVILEGED_KEY_HINTS.iter().any(|hint| lower.contains(hint))
+}
+
+/// The storage-key argument of a mutation call, excluding value arguments.
+fn storage_key<'a>(mutation: &'a CallFact, facts: &Facts) -> Option<&'a str> {
+    let is_function_call = facts
+        .function_calls
+        .iter()
+        .any(|call| std::ptr::eq(call, mutation));
+    if is_function_call {
+        let len = mutation.args.len();
+        let index = match mutation.name.as_str() {
+            "set" | "update" | "set_ttl" => len.checked_sub(2)?,
+            "extend_ttl" => len.checked_sub(3)?,
+            _ => len.checked_sub(1)?,
+        };
+        mutation.args.get(index).map(String::as_str)
+    } else {
+        mutation.args.first().map(String::as_str)
+    }
 }
 
 #[cfg(test)]
@@ -129,6 +151,22 @@ mod tests {
             Box::new(MissingEvents),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn ignores_privileged_words_in_value_arguments() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set_counter(env: Env, fee: u32) {
+                    env.storage().persistent().set(&DataKey::Counter, &fee);
+                }
+            }
+            "#,
+            Box::new(MissingEvents),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
     }
 
     #[test]

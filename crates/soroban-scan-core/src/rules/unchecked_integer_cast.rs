@@ -7,9 +7,7 @@ use crate::finding::Finding;
 use crate::rule::{Rule, RuleMetadata};
 use crate::severity::Severity;
 
-use super::util::{
-    contract_entry_functions, integer_bit_width, location_for, CastFact, CastOrigin,
-};
+use super::util::{contract_entry_functions, location_for, CastFact, CastOrigin};
 
 /// Rule metadata.
 pub const METADATA: RuleMetadata = RuleMetadata {
@@ -64,11 +62,9 @@ impl Rule for UncheckedIntegerCast {
     }
 }
 
-/// Returns evidence text when the cast is a narrowing parameter/storage cast.
+/// Returns evidence text when the cast is a lossy parameter/storage cast.
 fn classify(cast: &CastFact, function: &str) -> Option<String> {
-    let source_width = integer_bit_width(&cast.source_type)?;
-    let target_width = integer_bit_width(&cast.target_type)?;
-    if target_width >= source_width {
+    if !cast.is_potentially_lossy() {
         return None;
     }
     let origin = match cast.origin {
@@ -144,6 +140,31 @@ mod tests {
             Box::new(UncheckedIntegerCast),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn flags_signedness_changing_casts_even_when_not_narrowing() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn signed_to_unsigned(amount: i64) -> u64 {
+                    amount as u64
+                }
+                pub fn unsigned_to_signed(balance: u64) -> i64 {
+                    balance as i64
+                }
+                pub fn wider_signedness(value: i32) -> u64 {
+                    value as u64
+                }
+                pub fn wide_signedness(amount: i128) -> u128 {
+                    amount as u128
+                }
+            }
+            "#,
+            Box::new(UncheckedIntegerCast),
+        );
+        assert_eq!(findings.len(), 4, "got: {findings:#?}");
     }
 
     #[test]
