@@ -31,7 +31,8 @@ soroban-scan <COMMAND>
 
 ```text
 SOROBAN_SCAN_API_TOKEN='replace-with-a-long-random-token' \
-  soroban-scan serve [--bind 127.0.0.1:8080] [--config FILE | --no-config]
+  soroban-scan serve [--bind 127.0.0.1:8080] [--config FILE | --no-config] \
+    [--rate-limit-requests N] [--rate-limit-window-secs SECONDS]
 ```
 
 Starts a sequential HTTP/1.1 server bound to loopback only. The token must be
@@ -42,6 +43,15 @@ the standard CLI JSON report. Source/file inputs and HTTP headers are bounded;
 requests are processed one at a time. The endpoint only scans submitted source
 text and does not access arbitrary filesystem paths. This local integration
 server is opt-in and is not intended to be exposed to a network.
+
+Rate limiting is opt-in. Set `--rate-limit-requests N` (or
+`SOROBAN_SCAN_RATE_LIMIT_REQUESTS=N`) to enable the per-token fixed-window
+limiter; `--rate-limit-window-secs SECONDS` (or
+`SOROBAN_SCAN_RATE_LIMIT_WINDOW_SECS=SECONDS`) changes the window, which defaults
+to 60 seconds. When enabled, every authenticated response includes
+`RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`, and a denied
+request returns `429` with `Retry-After`. Invalid `ApiResponse` headers are
+skipped before writing rather than emitted on the wire.
 
 Example:
 

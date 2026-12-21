@@ -60,7 +60,11 @@ let api = ScanApi::with_scan(
 
 Every authenticated response carries `RateLimit-Limit`, `RateLimit-Remaining`,
 and `RateLimit-Reset` headers. A denied request returns `429 rate_limited` with
-`Retry-After`. Write these headers to the wire in the embedding transport.
+`Retry-After`. Write these headers to the wire in the embedding transport;
+`soroban-scan serve` forwards validated `ApiResponse::headers` pairs (see
+[CLI reference](cli.md#serve)) and enables the limiter with
+`SOROBAN_SCAN_RATE_LIMIT_REQUESTS` and optional
+`SOROBAN_SCAN_RATE_LIMIT_WINDOW_SECS`.
 
 ## TLS termination
 

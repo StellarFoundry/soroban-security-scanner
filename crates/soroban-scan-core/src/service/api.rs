@@ -177,6 +177,15 @@ impl ScanApi {
         &self.jobs
     }
 
+    /// Reads one job's current state without authentication or rate limiting.
+    ///
+    /// Transports that run a submitted job synchronously after the accepted
+    /// response use this to fetch the finished job without charging the
+    /// caller's rate-limit budget for an internal lookup.
+    pub fn job_view(&self, id: &str) -> ApiResponse {
+        self.job(id, SystemTime::now())
+    }
+
     /// Handles one request. Authentication is checked before routing and
     /// before the rate limit, so only valid credentials consume a budget.
     pub fn handle(&self, request: &ApiRequest) -> ApiResponse {
@@ -678,6 +687,21 @@ mod tests {
             handle_at(&api, r#"{"source":"x","file":"lib.rs"}"#, 0).status,
             429
         );
+    }
+
+    #[test]
+    fn job_view_reads_a_job_without_consuming_rate_limit_budget() {
+        let api = limited(1, 60);
+        assert_eq!(
+            handle_at(&api, r#"{"source":"x","file":"lib.rs"}"#, 0).status,
+            202
+        );
+        let queued = api.job_view("job-1");
+        assert_eq!(queued.status, 202);
+        assert!(queued.headers.is_empty());
+
+        let denied = handle_at(&api, r#"{"source":"x","file":"lib.rs"}"#, 0);
+        assert_eq!(denied.status, 429);
     }
 
     #[test]

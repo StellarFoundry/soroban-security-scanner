@@ -51,7 +51,8 @@ impl Rule for AuthorizationAfterMutation {
                     .method_calls
                     .iter()
                     .filter(|call| {
-                        call.name == "require_auth" || call.name == "require_auth_for_args"
+                        !call.in_closure
+                            && (call.name == "require_auth" || call.name == "require_auth_for_args")
                     })
                     .map(|call| call.start_byte)
                     .min();
@@ -61,7 +62,7 @@ impl Rule for AuthorizationAfterMutation {
                 for mutation in facts
                     .storage_mutations()
                     .into_iter()
-                    .filter(|mutation| mutation.start_byte < auth_byte)
+                    .filter(|mutation| !mutation.in_closure && mutation.start_byte < auth_byte)
                 {
                     let location = location_for(ctx, source, mutation.line, mutation.column);
                     let evidence = format!(
@@ -107,6 +108,82 @@ mod tests {
             impl C {
                 pub fn set(env: Env, admin: Address, value: u32) {
                     admin.require_auth();
+                    env.storage().persistent().set(&DataKey::Value, &value);
+                }
+            }
+            "#,
+            Box::new(AuthorizationAfterMutation),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn does_not_flag_deferred_write_closure_before_auth() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, admin: Address, value: u32) {
+                    let write = || env.storage().persistent().set(&DataKey::Value, &value);
+                    admin.require_auth();
+                    write();
+                }
+            }
+            "#,
+            Box::new(AuthorizationAfterMutation),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn does_not_flag_nested_deferred_write_closure() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, admin: Address, value: u32) {
+                    let outer = || {
+                        let inner = || env.storage().persistent().set(&DataKey::Value, &value);
+                        inner();
+                    };
+                    admin.require_auth();
+                    outer();
+                }
+            }
+            "#,
+            Box::new(AuthorizationAfterMutation),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn still_flags_direct_write_beside_deferred_closure() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, admin: Address, value: u32) {
+                    let write = || env.storage().persistent().set(&DataKey::Value, &value);
+                    env.storage().persistent().set(&DataKey::Other, &value);
+                    admin.require_auth();
+                    write();
+                }
+            }
+            "#,
+            Box::new(AuthorizationAfterMutation),
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].evidence.contains("Other"));
+    }
+
+    #[test]
+    fn ignores_require_auth_deferred_in_closure() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, admin: Address, value: u32) {
+                    let auth = || admin.require_auth();
                     env.storage().persistent().set(&DataKey::Value, &value);
                 }
             }
