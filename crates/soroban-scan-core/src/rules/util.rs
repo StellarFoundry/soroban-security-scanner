@@ -652,6 +652,34 @@ fn eval_concat_macro(node: &syn::Macro) -> Option<String> {
     Some(value)
 }
 
+/// Returns `true` when `expr` is a cross-contract client constructor call
+/// such as `TokenClient::new(&env, &id)`.
+///
+/// This lets inline chained calls (`TokenClient::new(..).transfer(..)`) be
+/// treated like calls through a tracked local client variable.
+fn is_inline_client_constructor(expr: &syn::Expr, imports: &ImportMap) -> bool {
+    match expr {
+        syn::Expr::Call(call) => match &*call.func {
+            syn::Expr::Path(path) => {
+                let name = path
+                    .path
+                    .segments
+                    .last()
+                    .map(|segment| segment.ident.to_string())
+                    .unwrap_or_default();
+                name == "new"
+                    && imports
+                        .canonicalize(&path.path.to_token_stream().to_string())
+                        .contains("Client")
+            }
+            _ => false,
+        },
+        syn::Expr::Paren(inner) => is_inline_client_constructor(&inner.expr, imports),
+        syn::Expr::Group(inner) => is_inline_client_constructor(&inner.expr, imports),
+        _ => false,
+    }
+}
+
 struct FactsVisitor<'a> {
     facts: Facts,
     imports: &'a ImportMap,
@@ -798,7 +826,8 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
         };
         let is_client_call = receiver_ident
             .as_ref()
-            .is_some_and(|name| self.client_vars.contains(name));
+            .is_some_and(|name| self.client_vars.contains(name))
+            || is_inline_client_constructor(&node.receiver, self.imports);
         let (args, arg_positions) = render_args(&node.args);
         let receiver_segments = self.receiver_segments_of(&node.receiver);
         let fact = CallFact {
@@ -1433,6 +1462,17 @@ mod tests {
             .map(|call| call.name.as_str())
             .collect();
         assert_eq!(accesses, vec!["timestamp", "sequence"]);
+    }
+
+    #[test]
+    fn orders_inline_cross_contract_calls_with_local_client_calls() {
+        let facts = facts_of(
+            "fn f(env: Env) { TokenClient::new(&env, &id).transfer(&a, &b, &c); let client = TokenClient::new(&env, &id); client.approve(&a, &b, &c); }",
+        );
+        let calls = facts.ordered_cross_contract_calls();
+        let names: Vec<_> = calls.iter().map(|call| call.name.as_str()).collect();
+        assert_eq!(names, vec!["transfer", "approve"]);
+        assert!(calls[0].start_byte < calls[1].start_byte);
     }
 
     #[test]

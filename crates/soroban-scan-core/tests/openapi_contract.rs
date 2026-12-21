@@ -12,6 +12,7 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
@@ -20,7 +21,7 @@ use soroban_scan_core::openapi::{
     generate_openapi_from_routes, implemented_routes, is_internal_path, public_routes,
     render_openapi_json, validate_openapi,
 };
-use soroban_scan_core::service::{ApiRequest, JobLimits, ScanApi, SERVED_ROUTES};
+use soroban_scan_core::service::{ApiRequest, JobLimits, RateLimitConfig, ScanApi, SERVED_ROUTES};
 
 const TOKEN: &str = "openapi-contract-token";
 
@@ -163,6 +164,120 @@ fn documented_operations_are_served_by_scan_api() {
         documented, served,
         "documented operations must match ScanApi's served route table"
     );
+}
+
+#[test]
+fn openapi_rate_limit_headers_match_adapter_responses() {
+    let doc = generate_openapi_from_routes(&implemented_routes())
+        .expect("OpenAPI generation must succeed");
+    let declared = doc["components"]["headers"]
+        .as_object()
+        .expect("components.headers must be an object");
+
+    let api = ScanApi::new(
+        ApiAuthConfig {
+            bearer_token: Some(TOKEN.to_string()),
+        },
+        JobLimits::default(),
+    )
+    .with_rate_limit(RateLimitConfig::per_window(1, Duration::from_secs(60)));
+    let body = json!({ "source": "pub fn f() {}", "file": "lib.rs" }).to_string();
+    let allowed = api.handle(
+        &ApiRequest::new("POST", "/v1/scans", body.clone())
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_eq!(allowed.status, 202);
+    let denied = api.handle(
+        &ApiRequest::new("POST", "/v1/scans", body).with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_eq!(denied.status, 429);
+
+    let allowed_names: BTreeSet<String> = allowed
+        .headers
+        .iter()
+        .map(|(name, _)| name.clone())
+        .collect();
+    let denied_names: BTreeSet<String> = denied
+        .headers
+        .iter()
+        .map(|(name, _)| name.clone())
+        .collect();
+    assert_eq!(
+        allowed_names,
+        BTreeSet::from([
+            "RateLimit-Limit".to_string(),
+            "RateLimit-Remaining".to_string(),
+            "RateLimit-Reset".to_string(),
+        ])
+    );
+    assert_eq!(
+        denied_names,
+        BTreeSet::from([
+            "RateLimit-Limit".to_string(),
+            "RateLimit-Remaining".to_string(),
+            "RateLimit-Reset".to_string(),
+            "Retry-After".to_string(),
+        ])
+    );
+
+    let declared_names: BTreeSet<String> = declared.keys().cloned().collect();
+    assert_eq!(declared_names, denied_names);
+    for name in &denied_names {
+        assert!(
+            declared.contains_key(name),
+            "OpenAPI components.headers is missing emitted header {name}"
+        );
+    }
+
+    let serialized = serde_json::to_string(&doc).expect("OpenAPI doc must serialize");
+    assert!(
+        !serialized.contains("X-RateLimit"),
+        "OpenAPI document must not declare legacy X-RateLimit-* header names"
+    );
+
+    let routes = doc["paths"].as_object().expect("paths must be an object");
+    for (path, path_item) in routes {
+        let path_item = path_item.as_object().expect("path item must be an object");
+        for method in ["get", "post", "put", "delete"] {
+            let Some(operation) = path_item.get(method) else {
+                continue;
+            };
+            let responses = operation["responses"]
+                .as_object()
+                .expect("responses must be an object");
+            for (status, response) in responses {
+                if let Some(headers) = response.get("headers").and_then(Value::as_object) {
+                    for header in headers.keys() {
+                        assert!(
+                            declared.contains_key(header),
+                            "{method} {path} {status} references undeclared header {header}"
+                        );
+                    }
+                }
+            }
+            let component_responses = doc["components"]["responses"]
+                .as_object()
+                .expect("components.responses must be an object");
+            let too_many_response = &operation["responses"]["429"];
+            let resolved_response = match too_many_response.get("$ref").and_then(Value::as_str) {
+                Some(reference) => {
+                    let name = reference
+                        .strip_prefix("#/components/responses/")
+                        .unwrap_or_else(|| panic!("unsupported 429 ref {reference}"));
+                    &component_responses[name]
+                }
+                None => too_many_response,
+            };
+            let too_many = resolved_response["headers"]
+                .as_object()
+                .expect("429 response must declare headers");
+            let too_many_names: BTreeSet<String> = too_many.keys().cloned().collect();
+            assert_eq!(
+                too_many_names, denied_names,
+                "{method} {path} 429 headers must match emitted rate-limited headers"
+            );
+        }
+    }
 }
 
 #[test]
