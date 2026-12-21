@@ -1747,7 +1747,8 @@ pub fn merge(outcomes: Vec<ScanOutcome>, labels: &[String]) -> ScanOutcome {
     stats.rule_stats = merged_rule_stats;
 
     findings.sort_by_key(|finding| finding.sort_key());
-    findings.dedup_by(|a, b| a.fingerprint == b.fingerprint);
+    let mut seen_fingerprints = BTreeSet::new();
+    findings.retain(|finding| seen_fingerprints.insert(finding.fingerprint.clone()));
 
     ScanOutcome {
         project: merge_projects(projects),
@@ -3117,6 +3118,70 @@ mod tests {
         assert_eq!(merged.rule_timings[0].status, RuleTimingStatus::Completed);
         let _ = std::fs::remove_dir_all(&root_a);
         let _ = std::fs::remove_dir_all(&root_b);
+    }
+
+    #[test]
+    fn merge_deduplicates_same_fingerprint_at_different_lines() {
+        let (root, loaded) = project_with_source("merge-dedup-lines", "fn a() {}\nfn b() {}\n");
+        let registry = located_registry(Severity::High, 1);
+        let mut outcome = scan(&loaded, &registry, &ScanConfig::default());
+        let original = outcome.findings[0].clone();
+        let mut later_line = original.clone();
+        later_line.location.line = 2;
+        assert_eq!(original.fingerprint, later_line.fingerprint);
+        outcome.findings = vec![later_line, original];
+
+        let merged = merge(vec![outcome], &[String::new()]);
+
+        assert_eq!(merged.findings.len(), 1);
+        assert_eq!(merged.findings[0].location.line, 1);
+        assert_eq!(
+            merged.findings,
+            {
+                let mut sorted = merged.findings.clone();
+                sorted.sort_by_key(|finding| finding.sort_key());
+                sorted
+            },
+            "merged findings stay deterministically sorted"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn merge_deduplicates_path_independent_fingerprints_across_files() {
+        let (root, loaded) = project_with_source("merge-dedup-files", "fn a() {}\n");
+        let registry = located_registry(Severity::High, 1);
+        let config = ScanConfig {
+            fingerprint: FingerprintStrategy::PathIndependent,
+            ..ScanConfig::default()
+        };
+        let first = scan(&loaded, &registry, &config);
+        let mut second = first.clone();
+        second.findings[0].location.file = PathBuf::from("src/other.rs");
+        second.findings[0].location.line = 9;
+        second.findings[0].refresh_fingerprint_with(FingerprintStrategy::PathIndependent);
+        assert_eq!(
+            first.findings[0].fingerprint,
+            second.findings[0].fingerprint
+        );
+
+        let forward = merge(
+            vec![first.clone(), second.clone()],
+            &[String::new(), String::new()],
+        );
+        let reversed = merge(vec![second, first], &[String::new(), String::new()]);
+
+        assert_eq!(forward.findings.len(), 1);
+        assert_eq!(reversed.findings, forward.findings);
+        assert_eq!(
+            forward.findings[0]
+                .location
+                .file
+                .to_string_lossy()
+                .replace('\\', "/"),
+            "src/lib.rs"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
