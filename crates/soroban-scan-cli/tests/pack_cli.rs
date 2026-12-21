@@ -193,6 +193,93 @@ fn install_copies_only_manifest_and_signature() {
 }
 
 #[test]
+fn update_from_manifest_path_replaces_sibling_signature() {
+    let source = pack_dir("alpha-pack", "0.1.0");
+    std::fs::write(source.join("pack.sig"), b"old-signature").unwrap();
+    let store = store_for("manifest-signature-update");
+    cleanup(&store);
+    let store_arg = store.to_str().unwrap();
+
+    let installed = run(&[
+        "pack",
+        "--dir",
+        store_arg,
+        "install",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(installed.code, 0, "stderr: {}", installed.stderr);
+
+    let updated_source = pack_dir("alpha-pack", "0.2.0");
+    std::fs::write(updated_source.join("pack.sig"), b"new-signature-bytes").unwrap();
+    let manifest_arg = updated_source.join("pack.toml");
+    let updated = run(&[
+        "pack",
+        "--dir",
+        store_arg,
+        "update",
+        manifest_arg.to_str().unwrap(),
+    ]);
+    assert_eq!(updated.code, 0, "stderr: {}", updated.stderr);
+    assert!(updated.stdout.contains("updated alpha-pack 0.2.0"));
+    assert_eq!(
+        std::fs::read(store.join("packs/alpha-pack/pack.sig")).unwrap(),
+        b"new-signature-bytes"
+    );
+
+    std::fs::write(updated_source.join("pack.sig"), b"directory-signature").unwrap();
+    let updated = run(&[
+        "pack",
+        "--dir",
+        store_arg,
+        "update",
+        updated_source.to_str().unwrap(),
+    ]);
+    assert_eq!(updated.code, 0, "stderr: {}", updated.stderr);
+    assert_eq!(
+        std::fs::read(store.join("packs/alpha-pack/pack.sig")).unwrap(),
+        b"directory-signature"
+    );
+
+    cleanup(&store);
+    cleanup(source.parent().unwrap());
+    cleanup(updated_source.parent().unwrap());
+}
+
+#[test]
+fn update_from_manifest_path_removes_old_signature_when_absent() {
+    let source = pack_dir("alpha-pack", "0.1.0");
+    std::fs::write(source.join("pack.sig"), b"old-signature").unwrap();
+    let store = store_for("manifest-signature-removal");
+    cleanup(&store);
+    let store_arg = store.to_str().unwrap();
+
+    let installed = run(&[
+        "pack",
+        "--dir",
+        store_arg,
+        "install",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(installed.code, 0, "stderr: {}", installed.stderr);
+
+    let updated_source = pack_dir("alpha-pack", "0.2.0");
+    let manifest_arg = updated_source.join("pack.toml");
+    let updated = run(&[
+        "pack",
+        "--dir",
+        store_arg,
+        "update",
+        manifest_arg.to_str().unwrap(),
+    ]);
+    assert_eq!(updated.code, 0, "stderr: {}", updated.stderr);
+    assert!(!store.join("packs/alpha-pack/pack.sig").exists());
+
+    cleanup(&store);
+    cleanup(source.parent().unwrap());
+    cleanup(updated_source.parent().unwrap());
+}
+
+#[test]
 fn update_with_oversized_signature_preserves_installed_pack() {
     let source = pack_dir("alpha-pack", "0.1.0");
     std::fs::write(source.join("pack.sig"), b"old-sig").unwrap();

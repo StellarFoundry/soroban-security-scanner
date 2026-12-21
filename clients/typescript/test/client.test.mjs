@@ -333,6 +333,69 @@ test("waitForJob can be aborted", async () => {
   );
 });
 
+test("waitForJob rejects a pre-aborted signal before making any request", async () => {
+  let calls = 0;
+  const controller = new AbortController();
+  controller.abort();
+  const client = new SorobanScanClient({
+    baseUrl: "https://scan.example.com",
+    token: TOKEN,
+    fetch: () => {
+      calls += 1;
+      throw new Error("fetch should not be called");
+    },
+  });
+  await assert.rejects(
+    client.waitForJob("job-1", { intervalMs: 10, timeoutMs: 5000, signal: controller.signal }),
+    (error) => {
+      assert.ok(error instanceof SorobanScanError);
+      assert.match(error.message, /abort/i);
+      return true;
+    },
+  );
+  assert.equal(calls, 0);
+});
+
+test("waitForJob cancels an in-flight poll when aborted", async () => {
+  let calls = 0;
+  let observedSignal;
+  let markStarted;
+  const started = new Promise((resolve) => {
+    markStarted = resolve;
+  });
+  const controller = new AbortController();
+  const client = new SorobanScanClient({
+    baseUrl: "https://scan.example.com",
+    token: TOKEN,
+    fetch: (_input, init) => {
+      calls += 1;
+      observedSignal = init.signal;
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener(
+          "abort",
+          () => reject(new DOMException("aborted", "AbortError")),
+          { once: true },
+        );
+        markStarted();
+      });
+    },
+  });
+  const promise = client.waitForJob("job-1", {
+    intervalMs: 10,
+    timeoutMs: 5000,
+    signal: controller.signal,
+  });
+  await started;
+  controller.abort();
+  await assert.rejects(promise, (error) => {
+    assert.ok(error instanceof SorobanScanError);
+    assert.match(error.message, /abort/i);
+    return true;
+  });
+  assert.equal(calls, 1);
+  assert.equal(observedSignal.aborted, true);
+});
+
 test("getReport returns the report of a completed job and rejects unfinished ones", async () => {
   await withServer(
     (req, res) => json(res, 200, { job_id: "job-1", status: "completed", report: sampleReport() }),

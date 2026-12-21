@@ -234,7 +234,9 @@ soroban-scan scan ./contracts --policy-file soroban-policy.toml
 
 - TOML and JSON are supported; the extension selects the parser.
 - Unknown keys are errors. `schema_version` must be `1`.
-- `fail_on` accepts the same levels as `--fail-on`, plus `none`.
+- `fail_on` accepts the same levels as `--fail-on`, plus `none`. Applying the
+  policy records the resolved threshold in the scan configuration, so library
+  callers and the CLI derive the same effective threshold.
 - Suppressions are auditable and use the same path/rule validation as
   configuration.
 - Precedence is: built-in defaults < discovered configuration < policy file <

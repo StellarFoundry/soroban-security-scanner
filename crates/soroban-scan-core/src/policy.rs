@@ -126,10 +126,16 @@ impl PolicyDocument {
         Ok(policy)
     }
 
-    /// Apply policy values to `config`.
+    /// Apply policy values to `config` and return the resolved fail threshold.
     ///
-    /// CLI flags are applied afterwards, so an explicit flag still wins.
-    pub fn apply(&self, config: &mut ScanConfig) {
+    /// `None` means the gate is disabled (`fail_on = "none"`). When the policy
+    /// does not specify `fail_on`, the config's existing threshold is
+    /// preserved. CLI flags are applied afterwards, so an explicit flag still
+    /// wins.
+    pub fn apply(&self, config: &mut ScanConfig) -> Result<Option<Severity>, ScanError> {
+        if self.fail_on.is_some() {
+            config.fail_on = self.fail_threshold()?;
+        }
         if let Some(severity) = self.min_severity {
             config.min_severity = severity;
         }
@@ -140,6 +146,7 @@ impl PolicyDocument {
             .suppressions
             .extend(self.suppressions.iter().cloned());
         config.waivers.extend(self.waivers.iter().cloned());
+        Ok(config.fail_on)
     }
 }
 
@@ -166,10 +173,40 @@ reason = "test-only fixture"
         assert!(policy.validate().is_ok());
         assert_eq!(policy.fail_threshold().unwrap(), Some(Severity::Medium));
         let mut config = ScanConfig::default();
-        policy.apply(&mut config);
+        let threshold = policy.apply(&mut config).unwrap();
+        assert_eq!(threshold, Some(Severity::Medium));
+        assert_eq!(config.fail_on, Some(Severity::Medium));
         assert_eq!(config.min_severity, Severity::Low);
         assert_eq!(config.min_confidence, Confidence::Medium);
         assert_eq!(config.suppressions.len(), 1);
+    }
+
+    #[test]
+    fn apply_resolves_none_and_severity_thresholds() {
+        let mut config = ScanConfig::default();
+        assert_eq!(config.fail_on, Some(Severity::High));
+
+        let none: PolicyDocument =
+            toml::from_str("schema_version = 1\nfail_on = \"none\"\n").unwrap();
+        assert_eq!(none.apply(&mut config).unwrap(), None);
+        assert_eq!(config.fail_on, None);
+
+        let mut config = ScanConfig::default();
+        let critical: PolicyDocument =
+            toml::from_str("schema_version = 1\nfail_on = \"critical\"\n").unwrap();
+        assert_eq!(
+            critical.apply(&mut config).unwrap(),
+            Some(Severity::Critical)
+        );
+        assert_eq!(config.fail_on, Some(Severity::Critical));
+    }
+
+    #[test]
+    fn apply_preserves_config_threshold_when_policy_omits_fail_on() {
+        let policy = PolicyDocument::default();
+        let mut config = ScanConfig::default();
+        assert_eq!(policy.apply(&mut config).unwrap(), Some(Severity::High));
+        assert_eq!(config.fail_on, Some(Severity::High));
     }
 
     #[test]

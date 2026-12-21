@@ -451,6 +451,7 @@
   "effective_config": {
     "min_severity": "info",
     "min_confidence": "low",
+    "fail_on": "high",
     "mode": "soroban",
     "target_analysis": false,
     "unsupported_syntax": false,
