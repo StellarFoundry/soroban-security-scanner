@@ -7,7 +7,7 @@ use crate::finding::Finding;
 use crate::rule::{Rule, RuleMetadata};
 use crate::severity::Severity;
 
-use super::util::{contract_entry_functions, location_for};
+use super::util::{contract_entry_functions, location_for, CallFact, Facts, STORAGE_MUTATORS};
 
 /// Rule metadata.
 pub const METADATA: RuleMetadata = RuleMetadata {
@@ -61,32 +61,143 @@ impl Rule for UnprotectedInitializer {
                     continue;
                 }
                 let facts = ctx.helper_facts_for_function(source, &func);
-                // Authorization or an existence read indicates a guard.
+                // Authorization indicates a guard; otherwise require a storage
+                // existence read on the written key before the first write.
                 if facts.has_require_auth() {
                     continue;
                 }
-                let writes = facts.storage_mutations();
-                if writes.is_empty() {
+                let writes = storage_writes(&facts);
+                let Some(first) = writes.iter().min_by_key(|write| {
+                    (write.call.start_byte, write.call.line, write.call.column)
+                }) else {
+                    continue;
+                };
+                let Some(first_key) = first.key.as_deref() else {
+                    // Without a recognizable key we cannot verify a guard.
+                    report_writes(ctx, source, out, &func.name, &writes);
+                    continue;
+                };
+                if has_storage_guard(&facts, first_key, first.call) {
                     continue;
                 }
-                let guarded = facts
-                    .method_calls
-                    .iter()
-                    .any(|call| call.name == "has" || call.name == "get");
-                if guarded {
-                    continue;
-                }
-                for write in writes {
-                    let location = location_for(ctx, source, write.line, write.column);
-                    let evidence = format!(
-                        "initializer `{}` writes storage without a re-initialization guard: {}",
-                        func.name, write.text
-                    );
-                    out.push(Finding::new(&METADATA, location, evidence));
-                }
+                report_writes(ctx, source, out, &func.name, &writes);
             }
         }
     }
+}
+
+struct StorageWrite<'a> {
+    call: &'a CallFact,
+    key: Option<String>,
+}
+
+fn report_writes(
+    ctx: &AnalysisContext<'_>,
+    source: &crate::source::ParsedSource,
+    out: &mut Vec<Finding>,
+    function: &str,
+    writes: &[StorageWrite<'_>],
+) {
+    for write in writes {
+        let location = location_for(ctx, source, write.call.line, write.call.column);
+        let evidence = format!(
+            "initializer `{function}` writes storage without a re-initialization guard: {}",
+            write.call.text
+        );
+        out.push(Finding::new(&METADATA, location, evidence));
+    }
+}
+
+fn is_storage_mutator(call: &CallFact) -> bool {
+    STORAGE_MUTATORS.contains(&call.name.as_str()) && is_storage_context(&call.context)
+}
+
+fn is_storage_context(context: &str) -> bool {
+    let lowered = context.to_ascii_lowercase();
+    lowered.contains("storage")
+        || lowered.contains("persistent")
+        || lowered.contains("instance")
+        || lowered.contains("temporary")
+}
+
+fn storage_writes(facts: &Facts) -> Vec<StorageWrite<'_>> {
+    let mut writes = Vec::new();
+    for call in &facts.method_calls {
+        if is_storage_mutator(call) {
+            let key = call.args.first().map(|key| normalize_key(key));
+            writes.push(StorageWrite { call, key });
+        }
+    }
+    for call in &facts.function_calls {
+        if is_storage_mutator(call) {
+            let key = ufcs_key(call).map(normalize_key);
+            writes.push(StorageWrite { call, key });
+        }
+    }
+    writes.sort_by_key(|write| (write.call.start_byte, write.call.line, write.call.column));
+    writes
+}
+
+/// Key argument of a UFCS storage mutation (`Persistent::set(&store, &KEY, &val)`).
+fn ufcs_key(call: &CallFact) -> Option<&str> {
+    let len = call.args.len();
+    let index = match call.name.as_str() {
+        "set" | "update" | "set_ttl" => len.checked_sub(2)?,
+        "extend_ttl" => len.checked_sub(3)?,
+        _ => len.checked_sub(1)?,
+    };
+    call.args.get(index).map(String::as_str)
+}
+
+/// Whether a storage `has`/`get` on `key` appears before `mutation`.
+fn has_storage_guard(facts: &Facts, key: &str, mutation: &CallFact) -> bool {
+    let before = |call: &CallFact| {
+        (call.start_byte, call.line, call.column)
+            < (mutation.start_byte, mutation.line, mutation.column)
+    };
+    let method_guard = facts.method_calls.iter().any(|call| {
+        is_guard_name(&call.name)
+            && is_storage_context(&call.context)
+            && before(call)
+            && call
+                .argument(0)
+                .is_some_and(|arg| normalize_key(arg) == key)
+    });
+    if method_guard {
+        return true;
+    }
+    facts.function_calls.iter().any(|call| {
+        is_guard_name(&call.name)
+            && is_storage_context(&call.context)
+            && before(call)
+            && call
+                .args
+                .last()
+                .is_some_and(|arg| normalize_key(arg) == key)
+    })
+}
+
+fn is_guard_name(name: &str) -> bool {
+    name == "has" || name == "get"
+}
+
+fn normalize_key(text: &str) -> String {
+    let mut key: String = text
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    loop {
+        if let Some(stripped) = key.strip_prefix('&') {
+            key = stripped.to_string();
+            continue;
+        }
+        if key.starts_with('(') && key.ends_with(')') && key.len() >= 2 {
+            key = key[1..key.len() - 1].to_string();
+            continue;
+        }
+        break;
+    }
+    key
 }
 
 #[cfg(test)]
@@ -162,6 +273,85 @@ mod tests {
             Box::new(UnprotectedInitializer),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn does_not_flag_storage_get_on_same_key_before_write() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn initialize(env: Env, admin: Address) {
+                    if env.storage().instance().get(&ADMIN).is_some() {
+                        return;
+                    }
+                    env.storage().persistent().set(&ADMIN, &admin);
+                }
+            }
+            "#,
+            Box::new(UnprotectedInitializer),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
+
+    #[test]
+    fn flags_unrelated_receiver_get_as_guard() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn initialize(env: Env, admin: Address, items: Vec<u32>) {
+                    if items.get(0).is_some() {
+                        return;
+                    }
+                    env.storage().persistent().set(&ADMIN, &admin);
+                }
+            }
+            "#,
+            Box::new(UnprotectedInitializer),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-011");
+    }
+
+    #[test]
+    fn flags_storage_get_on_unrelated_key_as_guard() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn initialize(env: Env, admin: Address) {
+                    if env.storage().instance().get(&OTHER).is_some() {
+                        return;
+                    }
+                    env.storage().persistent().set(&ADMIN, &admin);
+                }
+            }
+            "#,
+            Box::new(UnprotectedInitializer),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-011");
+    }
+
+    #[test]
+    fn flags_guard_after_write() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn initialize(env: Env, admin: Address) {
+                    env.storage().persistent().set(&ADMIN, &admin);
+                    if env.storage().instance().has(&ADMIN) {
+                        panic!("already initialized");
+                    }
+                }
+            }
+            "#,
+            Box::new(UnprotectedInitializer),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-011");
     }
 
     #[test]
