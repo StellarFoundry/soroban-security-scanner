@@ -2,5 +2,34 @@
   "version": 1,
   "tool": "soroban-scan",
   "tool_version": "0.2.0",
-  "findings": []
+  "findings": [
+    {
+      "fingerprint": "110e466fb3aebe19d8bc83f571c05252",
+      "rule_id": "SS-043",
+      "file": "crates/soroban-scan-core/src/rules/hardcoded_network_passphrase.rs",
+      "severity": "medium",
+      "title": "Hardcoded Stellar network passphrase"
+    },
+    {
+      "fingerprint": "4b2fcdaf4c06ff59b9456303fb615253",
+      "rule_id": "SS-043",
+      "file": "crates/soroban-scan-core/src/rules/hardcoded_network_passphrase.rs",
+      "severity": "medium",
+      "title": "Hardcoded Stellar network passphrase"
+    },
+    {
+      "fingerprint": "729dd7bd009c4da17af76f7e240a8e77",
+      "rule_id": "SS-043",
+      "file": "crates/soroban-scan-core/src/rules/hardcoded_network_passphrase.rs",
+      "severity": "medium",
+      "title": "Hardcoded Stellar network passphrase"
+    },
+    {
+      "fingerprint": "7da0ceb4243791fab1ea02da21607d6d",
+      "rule_id": "SS-043",
+      "file": "crates/soroban-scan-core/src/rules/hardcoded_network_passphrase.rs",
+      "severity": "medium",
+      "title": "Hardcoded Stellar network passphrase"
+    }
+  ]
 }
