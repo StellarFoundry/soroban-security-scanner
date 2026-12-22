@@ -989,6 +989,9 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
             syn::BinOp::Add(_) => Some("+"),
             syn::BinOp::Sub(_) => Some("-"),
             syn::BinOp::Mul(_) => Some("*"),
+            syn::BinOp::AddAssign(_) => Some("+="),
+            syn::BinOp::SubAssign(_) => Some("-="),
+            syn::BinOp::MulAssign(_) => Some("*="),
             _ => None,
         };
         if let Some(op) = arithmetic_op {
