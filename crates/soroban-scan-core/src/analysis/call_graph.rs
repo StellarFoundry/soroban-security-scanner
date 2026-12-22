@@ -174,6 +174,19 @@ impl CallEdge {
         self.resolution.target()
     }
 
+    /// The original defining function when resolution crossed a re-export.
+    ///
+    /// Re-export aliases resolve to their original definition node; they never
+    /// create duplicate function nodes.
+    pub fn original_definition(&self) -> Option<FunctionId> {
+        self.target()
+    }
+
+    /// True when resolution followed at least one import or re-export hop.
+    pub fn followed_reexports(&self) -> bool {
+        self.reexport_hops > 0
+    }
+
     /// True when this is a resolved edge between two different files.
     pub fn is_cross_file(&self, graph: &CallGraph) -> bool {
         let Some(target) = self.target() else {
@@ -186,11 +199,47 @@ impl CallEdge {
     }
 }
 
+/// Kind of issue discovered while inspecting `pub use` re-exports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CallGraphIssueKind {
+    /// A public re-export targets a crate-local path that could not be resolved.
+    UnresolvedReexport,
+    /// Following re-exports formed a cycle.
+    ReexportCycle,
+    /// Re-export resolution reached [`MAX_REEXPORT_DEPTH`].
+    ReexportDepthLimit,
+}
+
+impl CallGraphIssueKind {
+    /// Stable lowercase label used in diagnostics and documentation.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CallGraphIssueKind::UnresolvedReexport => "unresolved_reexport",
+            CallGraphIssueKind::ReexportCycle => "reexport_cycle",
+            CallGraphIssueKind::ReexportDepthLimit => "reexport_depth_limit",
+        }
+    }
+}
+
+/// One re-export issue recorded while building the call graph.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallGraphIssue {
+    /// What went wrong.
+    pub kind: CallGraphIssueKind,
+    /// File containing the `pub use` declaration.
+    pub file: PathBuf,
+    /// Span of the `pub use` declaration.
+    pub span: Span,
+    /// Re-export target as written, truncated to a bounded length.
+    pub target: String,
+}
+
 /// A bounded crate-local call graph.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CallGraph {
     functions: Vec<FunctionNode>,
     edges: Vec<CallEdge>,
+    issues: Vec<CallGraphIssue>,
     truncated: bool,
 }
 
@@ -234,12 +283,24 @@ impl CallGraph {
         self.edges.iter().filter(|edge| edge.is_unresolved())
     }
 
+    /// Re-export issues detected while building the graph.
+    pub fn issues(&self) -> &[CallGraphIssue] {
+        &self.issues
+    }
+
+    /// Re-export cycles detected while building the graph.
+    pub fn reexport_cycles(&self) -> impl Iterator<Item = &CallGraphIssue> + '_ {
+        self.issues
+            .iter()
+            .filter(|issue| issue.kind == CallGraphIssueKind::ReexportCycle)
+    }
+
     /// True when the edge cap stopped graph construction early.
     pub fn truncated(&self) -> bool {
         self.truncated
     }
 
-    /// Builds bounded diagnostics for unresolved crate-local call edges.
+    /// Builds bounded diagnostics for unresolved call edges and re-exports.
     ///
     /// `relative_path` maps a source path to the scan-relative path used in
     /// diagnostics so absolute paths never leak into reports.
@@ -252,28 +313,78 @@ impl CallGraph {
             let Some(caller) = self.function(edge.caller) else {
                 continue;
             };
-            let message = match &edge.resolution {
+            let (code, message) = match &edge.resolution {
                 CallResolution::Resolved(_) => continue,
-                CallResolution::Ambiguous(candidates) => format!(
-                    "ambiguous crate-local call to `{}`: {} candidate definition(s); \
-                     no call-graph edge was guessed",
-                    edge.call_path,
-                    candidates.len()
+                CallResolution::Ambiguous(candidates) => (
+                    DiagnosticCode::CallGraphUnresolved,
+                    format!(
+                        "ambiguous crate-local call to `{}`: {} candidate definition(s); \
+                         no call-graph edge was guessed",
+                        edge.call_path,
+                        candidates.len()
+                    ),
                 ),
-                CallResolution::Unresolved(reason) => format!(
-                    "unresolved crate-local call to `{}` ({}); \
-                     the call-graph edge was left unresolved",
-                    edge.call_path,
-                    reason.as_str()
+                CallResolution::Unresolved(UnresolvedReason::ReexportCycle) => (
+                    DiagnosticCode::ReexportCycle,
+                    format!(
+                        "call to `{}` could not be resolved because re-export resolution \
+                         formed a cycle; the call-graph edge was left unresolved",
+                        edge.call_path
+                    ),
+                ),
+                CallResolution::Unresolved(UnresolvedReason::ReexportDepthLimit) => (
+                    DiagnosticCode::ReexportDepthLimit,
+                    format!(
+                        "call to `{}` could not be resolved because re-export resolution \
+                         exceeded the depth cap of {}; the call-graph edge was left unresolved",
+                        edge.call_path, MAX_REEXPORT_DEPTH
+                    ),
+                ),
+                CallResolution::Unresolved(reason) => (
+                    DiagnosticCode::CallGraphUnresolved,
+                    format!(
+                        "unresolved crate-local call to `{}` ({}); \
+                         the call-graph edge was left unresolved",
+                        edge.call_path,
+                        reason.as_str()
+                    ),
                 ),
             };
             found.push(
-                Diagnostic::warning(
+                Diagnostic::warning(code, message, Some(relative_path(&caller.file)))
+                    .with_span(edge.span.line.max(1), edge.span.column.max(1)),
+            );
+        }
+        for issue in &self.issues {
+            let (code, message) = match issue.kind {
+                CallGraphIssueKind::UnresolvedReexport => (
                     DiagnosticCode::CallGraphUnresolved,
-                    message,
-                    Some(relative_path(&caller.file)),
-                )
-                .with_span(edge.span.line.max(1), edge.span.column.max(1)),
+                    format!(
+                        "unresolved crate-local re-export to `{}`; \
+                         no re-export edge was guessed",
+                        issue.target
+                    ),
+                ),
+                CallGraphIssueKind::ReexportCycle => (
+                    DiagnosticCode::ReexportCycle,
+                    format!(
+                        "re-export cycle detected while resolving `{}`; \
+                         resolution stopped without guessing",
+                        issue.target
+                    ),
+                ),
+                CallGraphIssueKind::ReexportDepthLimit => (
+                    DiagnosticCode::ReexportDepthLimit,
+                    format!(
+                        "re-export resolution for `{}` exceeded the depth cap of {}; \
+                         resolution stopped without guessing",
+                        issue.target, MAX_REEXPORT_DEPTH
+                    ),
+                ),
+            };
+            found.push(
+                Diagnostic::warning(code, message, Some(relative_path(&issue.file)))
+                    .with_span(issue.span.line.max(1), issue.span.column.max(1)),
             );
         }
         found.sort_by(|a, b| {
@@ -359,8 +470,9 @@ fn format_qualified_path(module_path: &[String], suffix: &[String]) -> String {
 #[derive(Debug, Clone)]
 struct ImportEntry {
     target: Vec<String>,
-    #[allow(dead_code)]
     is_public: bool,
+    file: PathBuf,
+    span: Span,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -458,7 +570,7 @@ impl GraphBuilder {
     fn visit_items(&mut self, items: &[syn::Item], source: &ParsedSource, module: usize) {
         for item in items {
             match item {
-                syn::Item::Use(item_use) => self.add_use(module, item_use),
+                syn::Item::Use(item_use) => self.add_use(module, item_use, &source.path),
                 syn::Item::Mod(item_mod) => {
                     if let Some((_, nested)) = &item_mod.content {
                         let child = self.ensure_child(module, &item_mod.ident.to_string());
@@ -503,8 +615,9 @@ impl GraphBuilder {
         }
     }
 
-    fn add_use(&mut self, module: usize, item_use: &syn::ItemUse) {
+    fn add_use(&mut self, module: usize, item_use: &syn::ItemUse, file: &Path) {
         let is_public = !matches!(item_use.vis, syn::Visibility::Inherited);
+        let span = span_from(item_use);
         let mut collected = CollectedUse::default();
         let mut prefix = Vec::new();
         collected.collect_tree(&item_use.tree, &mut prefix);
@@ -513,10 +626,20 @@ impl GraphBuilder {
             node.explicit_imports
                 .entry(alias)
                 .or_default()
-                .push(ImportEntry { target, is_public });
+                .push(ImportEntry {
+                    target,
+                    is_public,
+                    file: file.to_path_buf(),
+                    span,
+                });
         }
         for target in collected.globs {
-            node.glob_imports.push(ImportEntry { target, is_public });
+            node.glob_imports.push(ImportEntry {
+                target,
+                is_public,
+                file: file.to_path_buf(),
+                span,
+            });
         }
     }
 
@@ -617,30 +740,7 @@ impl GraphBuilder {
     }
 
     fn import_target_is_local(&self, module: usize, target: &[String], depth: usize) -> bool {
-        if depth > MAX_REEXPORT_DEPTH {
-            return false;
-        }
-        let Some(first) = target.first() else {
-            return false;
-        };
-        if matches!(first.as_str(), "crate" | "self" | "super" | "Self") {
-            return true;
-        }
-        if is_external_root(first) {
-            return false;
-        }
-        if let Some(entries) = self.modules[module].explicit_imports.get(first) {
-            if entries
-                .iter()
-                .any(|entry| self.import_target_is_local(module, &entry.target, depth + 1))
-            {
-                return true;
-            }
-        }
-        let module_node = &self.modules[module];
-        module_node.children.contains_key(first)
-            || module_node.functions.contains_key(first)
-            || module_node.impl_types.contains_key(first)
+        is_import_target_local(&self.modules, module, target, depth)
     }
 
     fn resolve_calls(self) -> CallGraph {
@@ -684,12 +784,208 @@ impl GraphBuilder {
                 edge.call_path.clone(),
             )
         });
+        drop(resolver);
+        let issues = collect_reexport_issues(&self.modules);
         CallGraph {
             functions: self.functions,
             edges,
+            issues,
             truncated,
         }
     }
+}
+
+fn collect_reexport_issues(modules: &[ModuleNode]) -> Vec<CallGraphIssue> {
+    let mut resolver = Resolver::new(modules);
+    let mut issues = Vec::new();
+    let mut module_edges: Vec<ModuleReexportEdge> = Vec::new();
+    for (module_id, module) in modules.iter().enumerate() {
+        for entries in module.explicit_imports.values() {
+            for entry in entries {
+                if !entry.is_public {
+                    continue;
+                }
+                let target = entry.target.join("::");
+                let resolved = resolver.resolve_any(module_id, &entry.target, None, 0);
+                match resolved.outcome {
+                    LookupOutcome::Found(Target::Module(target_module)) => {
+                        module_edges.push(ModuleReexportEdge {
+                            from: module_id,
+                            to: target_module,
+                            file: entry.file.clone(),
+                            span: entry.span,
+                            target,
+                        });
+                    }
+                    LookupOutcome::Found(Target::Function(_)) | LookupOutcome::Ambiguous(_) => {}
+                    LookupOutcome::Unresolved(reason) => {
+                        record_reexport_issue(
+                            &mut issues,
+                            modules,
+                            module_id,
+                            entry,
+                            &target,
+                            reason,
+                        );
+                    }
+                }
+            }
+        }
+        for entry in &module.glob_imports {
+            if !entry.is_public {
+                continue;
+            }
+            let target = format!("{}::*", entry.target.join("::"));
+            let resolved = resolver.resolve_any(module_id, &entry.target, None, 0);
+            match resolved.outcome {
+                LookupOutcome::Found(Target::Module(target_module)) => {
+                    module_edges.push(ModuleReexportEdge {
+                        from: module_id,
+                        to: target_module,
+                        file: entry.file.clone(),
+                        span: entry.span,
+                        target,
+                    });
+                }
+                LookupOutcome::Found(Target::Function(_)) | LookupOutcome::Ambiguous(_) => {}
+                LookupOutcome::Unresolved(reason) => {
+                    record_reexport_issue(&mut issues, modules, module_id, entry, &target, reason);
+                }
+            }
+        }
+    }
+    detect_module_reexport_cycles(&module_edges, &mut issues);
+    issues.sort_by(|a, b| {
+        (
+            normalize_path_text(&a.file),
+            a.span.line,
+            a.span.column,
+            a.kind,
+            a.target.as_str(),
+        )
+            .cmp(&(
+                normalize_path_text(&b.file),
+                b.span.line,
+                b.span.column,
+                b.kind,
+                b.target.as_str(),
+            ))
+    });
+    issues.dedup_by(|a, b| {
+        a.kind == b.kind && a.file == b.file && a.span == b.span && a.target == b.target
+    });
+    issues
+}
+
+fn record_reexport_issue(
+    issues: &mut Vec<CallGraphIssue>,
+    modules: &[ModuleNode],
+    module_id: usize,
+    entry: &ImportEntry,
+    target: &str,
+    reason: UnresolvedReason,
+) {
+    let kind = match reason {
+        UnresolvedReason::ReexportCycle => CallGraphIssueKind::ReexportCycle,
+        UnresolvedReason::ReexportDepthLimit => CallGraphIssueKind::ReexportDepthLimit,
+        UnresolvedReason::MissingDefinition | UnresolvedReason::NotAFunction => {
+            if is_import_target_local(modules, module_id, &entry.target, 0) {
+                CallGraphIssueKind::UnresolvedReexport
+            } else {
+                return;
+            }
+        }
+        UnresolvedReason::External | UnresolvedReason::UnsupportedPath => return,
+    };
+    issues.push(CallGraphIssue {
+        kind,
+        file: entry.file.clone(),
+        span: entry.span,
+        target: truncate(target, MAX_CALL_PATH_LEN),
+    });
+}
+
+#[derive(Debug, Clone)]
+struct ModuleReexportEdge {
+    from: usize,
+    to: usize,
+    file: PathBuf,
+    span: Span,
+    target: String,
+}
+
+fn detect_module_reexport_cycles(edges: &[ModuleReexportEdge], issues: &mut Vec<CallGraphIssue>) {
+    if edges.is_empty() {
+        return;
+    }
+    let mut adjacency: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for edge in edges {
+        adjacency.entry(edge.from).or_default().insert(edge.to);
+    }
+    for edge in edges {
+        if can_reach(&adjacency, edge.to, edge.from) {
+            issues.push(CallGraphIssue {
+                kind: CallGraphIssueKind::ReexportCycle,
+                file: edge.file.clone(),
+                span: edge.span,
+                target: truncate(&edge.target, MAX_CALL_PATH_LEN),
+            });
+        }
+    }
+}
+
+fn can_reach(adjacency: &BTreeMap<usize, BTreeSet<usize>>, start: usize, goal: usize) -> bool {
+    let mut visited = BTreeSet::new();
+    let mut stack = vec![start];
+    while let Some(node) = stack.pop() {
+        if !visited.insert(node) {
+            continue;
+        }
+        let Some(next_nodes) = adjacency.get(&node) else {
+            continue;
+        };
+        for &next in next_nodes {
+            if next == goal {
+                return true;
+            }
+            if !visited.contains(&next) {
+                stack.push(next);
+            }
+        }
+    }
+    false
+}
+
+fn is_import_target_local(
+    modules: &[ModuleNode],
+    module: usize,
+    target: &[String],
+    depth: usize,
+) -> bool {
+    if depth > MAX_REEXPORT_DEPTH {
+        return false;
+    }
+    let Some(first) = target.first() else {
+        return false;
+    };
+    if matches!(first.as_str(), "crate" | "self" | "super" | "Self") {
+        return true;
+    }
+    if is_external_root(first) {
+        return false;
+    }
+    if let Some(entries) = modules[module].explicit_imports.get(first) {
+        if entries
+            .iter()
+            .any(|entry| is_import_target_local(modules, module, &entry.target, depth + 1))
+        {
+            return true;
+        }
+    }
+    let module_node = &modules[module];
+    module_node.children.contains_key(first)
+        || module_node.functions.contains_key(first)
+        || module_node.impl_types.contains_key(first)
 }
 
 #[derive(Debug, Default)]
@@ -1431,6 +1727,127 @@ mod tests {
             .iter()
             .all(|edge| edge.target() == Some(target.id) && edge.reexport_hops >= 1));
         assert_eq!(graph.cross_file_edges().count(), 2);
+    }
+
+    #[test]
+    fn reexport_chains_resolve_to_the_original_definition() {
+        let sources = vec![
+            parsed(
+                "src/lib.rs",
+                ".",
+                "mod inner;\nmod first;\nmod second;\npub fn run() {\n    crate::second::alias();\n}\n",
+            ),
+            parsed("src/inner.rs", ".", "pub fn target() {}\n"),
+            parsed(
+                "src/first.rs",
+                ".",
+                "pub use crate::inner::target as middle;\n",
+            ),
+            parsed(
+                "src/second.rs",
+                ".",
+                "pub use crate::first::middle as alias;\n",
+            ),
+        ];
+        let graph = graph(&sources);
+        let target = graph
+            .function_by_path("crate::inner::target")
+            .expect("original definition");
+        let run = graph.function_by_path("crate::run").expect("caller");
+        let edge = graph
+            .edges_from(run.id)
+            .next()
+            .expect("reexported call edge");
+        assert_eq!(edge.resolution.target(), Some(target.id));
+        assert_eq!(edge.original_definition(), Some(target.id));
+        assert!(edge.followed_reexports());
+        assert_eq!(edge.reexport_hops, 2);
+        assert!(graph.reexport_cycles().next().is_none());
+    }
+
+    #[test]
+    fn cyclic_reexports_are_detected_and_reported_without_panicking() {
+        let sources = vec![
+            parsed(
+                "src/lib.rs",
+                ".",
+                "mod a;\nmod b;\npub fn run() {\n    a::target();\n}\n",
+            ),
+            parsed("src/a.rs", ".", "pub use crate::b::target;\n"),
+            parsed("src/b.rs", ".", "pub use crate::a::target;\n"),
+        ];
+        let graph = graph(&sources);
+        let run = graph.function_by_path("crate::run").expect("caller");
+        let edge = graph.edges_from(run.id).next().expect("cyclic edge");
+        assert_eq!(
+            edge.resolution.unresolved_reason(),
+            Some(UnresolvedReason::ReexportCycle)
+        );
+        assert!(graph
+            .issues()
+            .iter()
+            .any(|issue| issue.kind == CallGraphIssueKind::ReexportCycle));
+        assert!(graph.reexport_cycles().next().is_some());
+        let diagnostics = graph.diagnostics(|path| path.to_path_buf());
+        assert!(diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::ReexportCycle));
+        assert!(diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("cycle")));
+    }
+
+    #[test]
+    fn reexport_depth_cap_is_recorded_in_diagnostics() {
+        let mut source = String::new();
+        for index in 0..=MAX_REEXPORT_DEPTH {
+            source.push_str(&format!(
+                "mod m{index} {{ pub use crate::m{}::target; }}\n",
+                index + 1
+            ));
+        }
+        source.push_str(&format!(
+            "mod m{} {{ pub fn target() {{}} }}\n",
+            MAX_REEXPORT_DEPTH + 1
+        ));
+        source.push_str("pub fn run() { crate::m0::target(); }\n");
+        let sources = vec![parsed("src/lib.rs", ".", &source)];
+        let graph = graph(&sources);
+        let diagnostics = graph.diagnostics(|path| path.to_path_buf());
+        let depth_diagnostic = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.code == DiagnosticCode::ReexportDepthLimit)
+            .expect("depth cap diagnostic");
+        assert!(depth_diagnostic
+            .message
+            .contains(&MAX_REEXPORT_DEPTH.to_string()));
+    }
+
+    #[test]
+    fn unresolved_reexport_aliases_are_reported_without_panicking() {
+        let sources = vec![
+            parsed(
+                "src/lib.rs",
+                ".",
+                "mod facade;\npub fn run() {\n    facade::alias();\n}\n",
+            ),
+            parsed(
+                "src/facade.rs",
+                ".",
+                "pub use crate::missing::ghost as alias;\n",
+            ),
+        ];
+        let graph = graph(&sources);
+        let diagnostics = graph.diagnostics(|path| path.to_path_buf());
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == DiagnosticCode::CallGraphUnresolved
+                && diagnostic
+                    .message
+                    .contains("unresolved crate-local re-export")
+        }));
+        assert!(diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("facade::alias")));
     }
 
     #[test]

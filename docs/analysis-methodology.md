@@ -59,13 +59,15 @@ produce the same findings in the same order.
 `AnalysisContext::call_graph()` exposes a deterministic, cached call graph for
 functions defined in the parsed sources of the same crate. Calls are resolved
 through module paths and `use` imports (including re-exports) with call-site
-spans; resolved edges point at the original definition, and edges that cross
-files between modules of the crate are available through
-`CallGraph::cross_file_edges()`. Resolution is best-effort and never guesses:
-ambiguous and unresolved edges are kept in the graph with an explicit outcome,
-and unresolved crate-local candidate edges produce bounded `CALL-001`
-diagnostics. See [Call graph](call-graph.md). Existing same-file helper
-summaries used by detectors remain file-scoped for now.
+spans; resolved edges point at the original definition even when reached
+through `pub use` re-export chains, and edges that cross files between modules
+of the crate are available through `CallGraph::cross_file_edges()`. Resolution
+is best-effort and never guesses: ambiguous and unresolved edges are kept in
+the graph with an explicit outcome, unresolved crate-local candidate edges
+produce bounded `CALL-001` diagnostics, re-export cycles produce `CALL-002`,
+and hitting the re-export depth cap produces `CALL-003` with the cap recorded.
+See [Call graph](call-graph.md). Existing same-file helper summaries used by
+detectors remain file-scoped for now.
 
 ### Type environment
 

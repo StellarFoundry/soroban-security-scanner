@@ -118,7 +118,7 @@ pipeline: `config` feeds discovery/engine/report, `source` feeds `project` and
 | `service::jobs` | Thread-safe job lifecycle, count and payload caps, and terminal-job retention. |
 | `report` | Single renderer module (`report::render`, `render_*` helpers). |
 | `rules::*` | One module per detector (for example `rules::missing_authorization`), plus `rules::util` for shared syntax helpers and `rules::validation` for metadata/docs checks. |
-| `analysis::call_graph` | Crate-local cross-module call graph with spans, explicit unresolved/ambiguous edges, bounded re-export resolution, and `CALL-001` diagnostics. |
+| `analysis::call_graph` | Crate-local cross-module call graph with spans, explicit unresolved/ambiguous edges, bounded cycle-safe re-export resolution, and `CALL-001`/`CALL-002`/`CALL-003` diagnostics. |
 | `analysis::taint` | Data-only source/sink descriptors and bounded propagation into auth subjects and transfer amounts. |
 | `analysis::types` | Bounded `TYPE-001` diagnostics for unresolved and ambiguous type names. |
 | `rules::test_support` | Test-only helpers for detector unit tests. |
