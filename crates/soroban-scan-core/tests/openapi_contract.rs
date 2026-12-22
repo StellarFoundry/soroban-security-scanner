@@ -21,7 +21,9 @@ use soroban_scan_core::openapi::{
     generate_openapi_from_routes, implemented_routes, is_internal_path, public_routes,
     render_openapi_json, validate_openapi,
 };
-use soroban_scan_core::service::{ApiRequest, JobLimits, RateLimitConfig, ScanApi, SERVED_ROUTES};
+use soroban_scan_core::service::{
+    ApiRequest, ApiResponse, JobLimits, RateLimitConfig, ScanApi, SERVED_ROUTES,
+};
 
 const TOKEN: &str = "openapi-contract-token";
 
@@ -278,6 +280,255 @@ fn openapi_rate_limit_headers_match_adapter_responses() {
             );
         }
     }
+}
+
+fn resolve_schema<'a>(doc: &'a Value, schema: &'a Value) -> &'a Value {
+    if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
+        let pointer = reference
+            .strip_prefix('#')
+            .unwrap_or_else(|| panic!("unsupported schema ref {reference}"));
+        doc.pointer(pointer)
+            .unwrap_or_else(|| panic!("unresolved schema ref {reference}"))
+    } else {
+        schema
+    }
+}
+
+fn validate_against_openapi_schema(
+    doc: &Value,
+    schema: &Value,
+    value: &Value,
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    let schema = resolve_schema(doc, schema);
+    if let Some(expected) = schema.get("type").and_then(Value::as_str) {
+        let matches = match expected {
+            "object" => value.is_object(),
+            "string" => value.is_string(),
+            "array" => value.is_array(),
+            "integer" => value.is_i64() || value.is_u64(),
+            _ => true,
+        };
+        if !matches {
+            errors.push(format!("{path}: expected {expected}, got {value}"));
+            return;
+        }
+    }
+    if let Some(allowed) = schema.get("enum").and_then(Value::as_array) {
+        if !allowed.iter().any(|candidate| candidate == value) {
+            errors.push(format!("{path}: {value} is not one of {allowed:?}"));
+        }
+    }
+    let Some(map) = value.as_object() else {
+        return;
+    };
+    let properties = schema.get("properties").and_then(Value::as_object);
+    if let Some(required) = schema.get("required").and_then(Value::as_array) {
+        for name in required.iter().filter_map(Value::as_str) {
+            if !map.contains_key(name) {
+                errors.push(format!("{path}: missing required property {name}"));
+            }
+        }
+    }
+    for (key, child) in map {
+        if let Some(child_schema) = properties.and_then(|properties| properties.get(key)) {
+            validate_against_openapi_schema(
+                doc,
+                child_schema,
+                child,
+                &format!("{path}.{key}"),
+                errors,
+            );
+        } else if schema.get("additionalProperties") == Some(&Value::Bool(false)) {
+            errors.push(format!("{path}: unexpected property {key}"));
+        }
+    }
+}
+
+fn assert_error_response_matches_openapi(
+    doc: &Value,
+    schema: &Value,
+    label: &str,
+    expected_status: u16,
+    expected_code: &str,
+    response: &ApiResponse,
+) {
+    assert_eq!(response.status, expected_status, "{label}");
+    let body: Value = serde_json::from_str(&response.body)
+        .unwrap_or_else(|error| panic!("{label}: invalid JSON response: {error}"));
+    assert_eq!(
+        body["error"]["code"].as_str(),
+        Some(expected_code),
+        "{label}: unexpected error code in {body}"
+    );
+    let mut errors = Vec::new();
+    validate_against_openapi_schema(doc, schema, &body, label, &mut errors);
+    assert!(errors.is_empty(), "{label}: {errors:?} in {body}");
+}
+
+#[test]
+fn real_error_responses_match_openapi_api_error_schema() {
+    let doc = generate_openapi_from_routes(&implemented_routes())
+        .expect("OpenAPI generation must succeed");
+    let schema = &doc["components"]["schemas"]["ApiError"];
+
+    let api = ScanApi::new(
+        ApiAuthConfig {
+            bearer_token: Some(TOKEN.to_string()),
+        },
+        JobLimits::default(),
+    );
+
+    let unauthorized = api.handle(&ApiRequest::new("POST", "/v1/scans", "{}"));
+    assert_error_response_matches_openapi(
+        &doc,
+        schema,
+        "unauthorized",
+        401,
+        "unauthorized",
+        &unauthorized,
+    );
+
+    let invalid = api.handle(
+        &ApiRequest::new("POST", "/v1/scans", "not json")
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_error_response_matches_openapi(
+        &doc,
+        schema,
+        "invalid_request",
+        400,
+        "invalid_request",
+        &invalid,
+    );
+
+    let unknown_route = api.handle(
+        &ApiRequest::new("DELETE", "/v1/scans", "")
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_error_response_matches_openapi(
+        &doc,
+        schema,
+        "not_found",
+        404,
+        "not_found",
+        &unknown_route,
+    );
+
+    let missing_job = api.handle(
+        &ApiRequest::new("GET", "/v1/jobs/job-missing", "")
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_error_response_matches_openapi(
+        &doc,
+        schema,
+        "job_not_found",
+        404,
+        "job_not_found",
+        &missing_job,
+    );
+
+    let small = ScanApi::new(
+        ApiAuthConfig {
+            bearer_token: Some(TOKEN.to_string()),
+        },
+        JobLimits {
+            max_payload_bytes: 16,
+            ..JobLimits::default()
+        },
+    );
+    let oversized = small.handle(
+        &ApiRequest::new("POST", "/v1/scans", "x".repeat(17))
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_error_response_matches_openapi(
+        &doc,
+        schema,
+        "payload_too_large",
+        413,
+        "payload_too_large",
+        &oversized,
+    );
+
+    let full = ScanApi::new(
+        ApiAuthConfig {
+            bearer_token: Some(TOKEN.to_string()),
+        },
+        JobLimits {
+            max_jobs: 1,
+            ..JobLimits::default()
+        },
+    );
+    let submission = json!({ "source": "pub fn f() {}", "file": "lib.rs" }).to_string();
+    let accepted = full.handle(
+        &ApiRequest::new("POST", "/v1/scans", submission.clone())
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_eq!(accepted.status, 202);
+    let store_full = full.handle(
+        &ApiRequest::new("POST", "/v1/scans", submission)
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_error_response_matches_openapi(
+        &doc,
+        schema,
+        "store_full",
+        503,
+        "store_full",
+        &store_full,
+    );
+
+    let limited = ScanApi::new(
+        ApiAuthConfig {
+            bearer_token: Some(TOKEN.to_string()),
+        },
+        JobLimits::default(),
+    )
+    .with_rate_limit(RateLimitConfig::per_window(1, Duration::from_secs(3600)));
+    let submission = json!({ "source": "pub fn f() {}", "file": "lib.rs" }).to_string();
+    let allowed = limited.handle(
+        &ApiRequest::new("POST", "/v1/scans", submission.clone())
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_eq!(allowed.status, 202);
+    let rate_limited = limited.handle(
+        &ApiRequest::new("POST", "/v1/scans", submission)
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_error_response_matches_openapi(
+        &doc,
+        schema,
+        "rate_limited",
+        429,
+        "rate_limited",
+        &rate_limited,
+    );
+
+    let unconfigured = ScanApi::new(ApiAuthConfig::default(), JobLimits::default());
+    let not_configured =
+        unconfigured.handle(&ApiRequest::new("GET", "/v1/jobs/job-1", ""));
+    assert_error_response_matches_openapi(
+        &doc,
+        schema,
+        "authentication_not_configured",
+        503,
+        "authentication_not_configured",
+        &not_configured,
+    );
+
+    let mut flat_errors = Vec::new();
+    validate_against_openapi_schema(
+        &doc,
+        schema,
+        &json!({ "code": "unauthorized", "message": "flat payload" }),
+        "legacy_flat_error",
+        &mut flat_errors,
+    );
+    assert!(
+        !flat_errors.is_empty(),
+        "ApiError schema must reject the legacy flat {{code, message}} shape"
+    );
 }
 
 #[test]

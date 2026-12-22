@@ -655,12 +655,23 @@ fn build_components() -> Value {
         "schemas": {
             "ApiError": {
                 "type": "object",
-                "description": "Structured error response returned by all non-2xx endpoints.",
+                "description": "Structured error response envelope returned by all non-2xx endpoints.",
+                "required": ["error"],
+                "properties": {
+                    "error": {
+                        "$ref": "#/components/schemas/ApiErrorBody"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ApiErrorBody": {
+                "type": "object",
+                "description": "Structured error details nested under `error` in non-2xx responses and returned directly as `error` on a failed job.",
                 "required": ["code", "message"],
                 "properties": {
                     "code": {
                         "type": "string",
-                        "description": "Stable machine-readable error code (for example `auth_required`, `rate_limited`, `store_full`, `invalid_request`)."
+                        "description": "Stable machine-readable error code actually returned by the service: `unauthorized`, `authentication_not_configured`, `invalid_request`, `payload_too_large`, `not_found`, `job_not_found`, `job_expired`, `invalid_job_transition`, `rate_limited`, `store_full`, or `scan_failed` (for a failed job's `error`)."
                     },
                     "message": {
                         "type": "string",
@@ -706,7 +717,7 @@ fn build_components() -> Value {
                         "description": "Deterministic scan report present when `status` is `completed`."
                     },
                     "error": {
-                        "$ref": "#/components/schemas/ApiError",
+                        "$ref": "#/components/schemas/ApiErrorBody",
                         "description": "Structured error present when `status` is `failed`."
                     }
                 },
