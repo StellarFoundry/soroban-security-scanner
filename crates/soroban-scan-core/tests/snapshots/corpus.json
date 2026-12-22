@@ -2452,7 +2452,6 @@
       "related": [
         "027400cffb4ba67caee9f8fab09d9ca8",
         "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-        "788438c0f7a3313ffbd14856426b11ed",
         "a540d0552854c83a2e514ebe3addb904",
         "d53729124e927bdf3c7454cc7eb67305"
       ],
@@ -2484,7 +2483,6 @@
       },
       "related": [
         "027400cffb4ba67caee9f8fab09d9ca8",
-        "788438c0f7a3313ffbd14856426b11ed",
         "96471f7dd91c176605db04047f9b0508",
         "a540d0552854c83a2e514ebe3addb904",
         "d53729124e927bdf3c7454cc7eb67305"
@@ -3133,7 +3131,6 @@
       },
       "related": [
         "1d86656040628adc2fba7df15720aa4f",
-        "38596df81ee5f515b07be4226e5f9724",
         "abf517d48bfba243b2c0554830570edf",
         "dabd871e475d6d115bb8025943652d89",
         "ee16d4000bb6d884c3d94aa068300561"
@@ -3166,7 +3163,6 @@
       },
       "related": [
         "1d86656040628adc2fba7df15720aa4f",
-        "38596df81ee5f515b07be4226e5f9724",
         "91372358a70638073c121aa93fb854ad",
         "abf517d48bfba243b2c0554830570edf",
         "ee16d4000bb6d884c3d94aa068300561"
@@ -3759,12 +3755,11 @@
         "entry_point": "Paymaster::payout"
       },
       "related": [
-        "0be9f5344f226568677ab5e99abfc6f4",
         "d5475c0cbf4d93267f0783dbf8255c86",
         "f9c9ecc3338f8b60458af0e53ed0279a"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-0be9f5344f226568677ab5e99abfc6f4"
+      "group_id": "group-7b9c2285cafe0c7695c46f22694bbda5"
     },
     {
       "rule_id": "SS-045",
@@ -3790,12 +3785,11 @@
         "entry_point": "Paymaster::payout"
       },
       "related": [
-        "0be9f5344f226568677ab5e99abfc6f4",
         "7b9c2285cafe0c7695c46f22694bbda5",
         "d5475c0cbf4d93267f0783dbf8255c86"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-0be9f5344f226568677ab5e99abfc6f4"
+      "group_id": "group-7b9c2285cafe0c7695c46f22694bbda5"
     },
     {
       "rule_id": "SS-019",
@@ -3822,7 +3816,6 @@
       },
       "related": [
         "55904d1b35e0443f18361b1440bd97f7",
-        "8adc97c9ebea073ca91b1be726aadb3c",
         "a362fd34490f0f54cfdbbb67ce42d6ee"
       ],
       "correlation_ambiguous": true,
@@ -3852,7 +3845,6 @@
         "entry_point": "Router::route"
       },
       "related": [
-        "8adc97c9ebea073ca91b1be726aadb3c",
         "a362fd34490f0f54cfdbbb67ce42d6ee",
         "acede228d48f4693b023d19b85fdff01"
       ],
@@ -3884,8 +3876,7 @@
       },
       "related": [
         "7d4a08e424b4e0ffc20ef938ea5e2000",
-        "9e5c95f2359558ad02557940a2113ca4",
-        "eef1aae7728ff3da31ba5b3bb1fc3ca2"
+        "9e5c95f2359558ad02557940a2113ca4"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-7d4a08e424b4e0ffc20ef938ea5e2000"
@@ -3915,8 +3906,7 @@
       },
       "related": [
         "7d4a08e424b4e0ffc20ef938ea5e2000",
-        "e5053eb8c254a77c84f95f7ecbd5026c",
-        "eef1aae7728ff3da31ba5b3bb1fc3ca2"
+        "e5053eb8c254a77c84f95f7ecbd5026c"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-7d4a08e424b4e0ffc20ef938ea5e2000"
@@ -3945,12 +3935,11 @@
         "entry_point": "Payments::pay_configured"
       },
       "related": [
-        "328b650bdb827caae9d740968006f0dc",
         "547dea37a4cd38f87a0e74848ce1949d",
         "c7e4ffa61cf7ff8f67e9c651434accef"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-328b650bdb827caae9d740968006f0dc"
+      "group_id": "group-40814c10be9dce76435571e9ad3c9eab"
     },
     {
       "rule_id": "SS-045",
@@ -3976,12 +3965,11 @@
         "entry_point": "Payments::pay_configured"
       },
       "related": [
-        "328b650bdb827caae9d740968006f0dc",
         "40814c10be9dce76435571e9ad3c9eab",
         "547dea37a4cd38f87a0e74848ce1949d"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-328b650bdb827caae9d740968006f0dc"
+      "group_id": "group-40814c10be9dce76435571e9ad3c9eab"
     },
     {
       "rule_id": "SS-019",
@@ -4008,7 +3996,6 @@
       },
       "related": [
         "269e9a7fa83e614b9bd3d17b502175a5",
-        "2c0ad5f35847c792f4f0c2601a5310f3",
         "e8bbd271b173fc302e7875bd7557d93b"
       ],
       "correlation_ambiguous": true,
@@ -4038,7 +4025,6 @@
         "entry_point": "Paymaster::payout"
       },
       "related": [
-        "2c0ad5f35847c792f4f0c2601a5310f3",
         "51b60ca5ffa9f7c9d2b54307b1954fc8",
         "e8bbd271b173fc302e7875bd7557d93b"
       ],
@@ -4070,8 +4056,7 @@
       },
       "related": [
         "16ae2ff5dac988b965881be178ce6079",
-        "44550e6cb68988201bdd4af55ebf16fc",
-        "bb133c7cb974e38979862568c7ae8504"
+        "44550e6cb68988201bdd4af55ebf16fc"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-16ae2ff5dac988b965881be178ce6079"
@@ -4101,7 +4086,6 @@
       },
       "related": [
         "16ae2ff5dac988b965881be178ce6079",
-        "bb133c7cb974e38979862568c7ae8504",
         "d29c8d617e14f3f024df7360ed7b8c87"
       ],
       "correlation_ambiguous": true,
@@ -4132,7 +4116,6 @@
       },
       "related": [
         "3dfc41148c088ed584c759e633059253",
-        "85a2b2f1a89e41ebe961cf8e0ddc7d59",
         "f78fd32b10f19b418bf1fbaf779b567c"
       ],
       "correlation_ambiguous": true,
@@ -4163,8 +4146,7 @@
       },
       "related": [
         "2af3668a68b8b8fff15113220e75af66",
-        "3dfc41148c088ed584c759e633059253",
-        "85a2b2f1a89e41ebe961cf8e0ddc7d59"
+        "3dfc41148c088ed584c759e633059253"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-2af3668a68b8b8fff15113220e75af66"
@@ -4194,7 +4176,6 @@
       },
       "related": [
         "4f18340a06996e753ec0d061626c2e6c",
-        "60dcd6e6d8870acb998437dcc30148bb",
         "7868cde3c25c6fe4ad03ed928848d963"
       ],
       "correlation_ambiguous": true,
@@ -4224,7 +4205,6 @@
         "entry_point": "Vault::withdraw"
       },
       "related": [
-        "60dcd6e6d8870acb998437dcc30148bb",
         "7868cde3c25c6fe4ad03ed928848d963",
         "8b86f2b60e6a444b286971c481179811"
       ],
@@ -4255,12 +4235,11 @@
         "entry_point": "Vault::withdraw"
       },
       "related": [
-        "81e7b60122b5fd2c76f651276d06768a",
         "876ccc895a51000a7b3ba76fc5f69a69",
         "cf8a4241f25d646a75abbf4a8ebb523e"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-81e7b60122b5fd2c76f651276d06768a"
+      "group_id": "group-876ccc895a51000a7b3ba76fc5f69a69"
     },
     {
       "rule_id": "SS-045",
@@ -4286,12 +4265,11 @@
         "entry_point": "Vault::withdraw"
       },
       "related": [
-        "81e7b60122b5fd2c76f651276d06768a",
         "cf8a4241f25d646a75abbf4a8ebb523e",
         "fd7ae9e1a00f6c952bc4f11d3045a6ca"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-81e7b60122b5fd2c76f651276d06768a"
+      "group_id": "group-876ccc895a51000a7b3ba76fc5f69a69"
     },
     {
       "rule_id": "SS-019",
@@ -4319,7 +4297,6 @@
       "related": [
         "027400cffb4ba67caee9f8fab09d9ca8",
         "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-        "788438c0f7a3313ffbd14856426b11ed",
         "96471f7dd91c176605db04047f9b0508",
         "a540d0552854c83a2e514ebe3addb904"
       ],
@@ -4351,7 +4328,6 @@
       },
       "related": [
         "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-        "788438c0f7a3313ffbd14856426b11ed",
         "96471f7dd91c176605db04047f9b0508",
         "a540d0552854c83a2e514ebe3addb904",
         "d53729124e927bdf3c7454cc7eb67305"
@@ -4383,8 +4359,7 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "5c3c42cfe1c31e358e62757e90346c55",
-        "eaf81a87f58710688ca1496570ccedee"
+        "5c3c42cfe1c31e358e62757e90346c55"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-5c3c42cfe1c31e358e62757e90346c55"
@@ -4413,8 +4388,7 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "5cdc6740236002705c69fda6050c99dc",
-        "eaf81a87f58710688ca1496570ccedee"
+        "5cdc6740236002705c69fda6050c99dc"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-5c3c42cfe1c31e358e62757e90346c55"
@@ -4443,8 +4417,7 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "7992578d21c1ebbf70cc32dddd7e007d",
-        "ab3aa1676a7dc29ade3bb462a73fe0b8"
+        "7992578d21c1ebbf70cc32dddd7e007d"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-7992578d21c1ebbf70cc32dddd7e007d"
@@ -4473,7 +4446,6 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "ab3aa1676a7dc29ade3bb462a73fe0b8",
         "d830436e31c7dae6ebcb77b6726f0a02"
       ],
       "correlation_ambiguous": true,
@@ -4503,8 +4475,7 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "44bb5534adf09d6dd322efb89ec57b89",
-        "8ac6744f5fb6451bd7069bc548dbed20"
+        "44bb5534adf09d6dd322efb89ec57b89"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-44bb5534adf09d6dd322efb89ec57b89"
@@ -4533,7 +4504,6 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "8ac6744f5fb6451bd7069bc548dbed20",
         "f768e05ab79654785b73117762ee1540"
       ],
       "correlation_ambiguous": true,
@@ -4564,7 +4534,6 @@
       },
       "related": [
         "1a0210bc82d9870ef2668c400ed7b078",
-        "2b5bf3f8376bf0f80ab8ac9f00da94dc",
         "c7b3a7a9a6fe3737591682e226256535"
       ],
       "correlation_ambiguous": true,
@@ -4595,7 +4564,6 @@
       },
       "related": [
         "1a0210bc82d9870ef2668c400ed7b078",
-        "2b5bf3f8376bf0f80ab8ac9f00da94dc",
         "34ec8ca36a47b0434c16fa976a058c3b"
       ],
       "correlation_ambiguous": true,
@@ -4848,8 +4816,7 @@
       },
       "related": [
         "2a136aafe52fc06c90e5402feaea2d8f",
-        "b246a6af181e82c822350ad4e63a1c99",
-        "c1094608dc3ee75c4c8599a06d25a9b8"
+        "b246a6af181e82c822350ad4e63a1c99"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-2a136aafe52fc06c90e5402feaea2d8f"
@@ -4879,7 +4846,6 @@
       },
       "related": [
         "b246a6af181e82c822350ad4e63a1c99",
-        "c1094608dc3ee75c4c8599a06d25a9b8",
         "de6b286d5c77a9568c549f49d54db1b7"
       ],
       "correlation_ambiguous": true,
@@ -4910,8 +4876,7 @@
       },
       "related": [
         "3b059e2094045bb07bd10904f219b6cb",
-        "e875a59bfa7d6403272f5677bb5b6c8b",
-        "f37d556c2d707f25f61c7b3db5cc3413"
+        "e875a59bfa7d6403272f5677bb5b6c8b"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-1b98a6a5f598c533eb1b25bd5b8fe250"
@@ -4941,8 +4906,7 @@
       },
       "related": [
         "1b98a6a5f598c533eb1b25bd5b8fe250",
-        "3b059e2094045bb07bd10904f219b6cb",
-        "f37d556c2d707f25f61c7b3db5cc3413"
+        "3b059e2094045bb07bd10904f219b6cb"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-1b98a6a5f598c533eb1b25bd5b8fe250"
@@ -4995,7 +4959,6 @@
       },
       "related": [
         "1d86656040628adc2fba7df15720aa4f",
-        "38596df81ee5f515b07be4226e5f9724",
         "91372358a70638073c121aa93fb854ad",
         "dabd871e475d6d115bb8025943652d89",
         "ee16d4000bb6d884c3d94aa068300561"
@@ -5027,7 +4990,6 @@
         "entry_point": "Vault::withdraw"
       },
       "related": [
-        "38596df81ee5f515b07be4226e5f9724",
         "91372358a70638073c121aa93fb854ad",
         "abf517d48bfba243b2c0554830570edf",
         "dabd871e475d6d115bb8025943652d89",
@@ -5084,7 +5046,6 @@
       },
       "related": [
         "1b17686e13c2b2079b143094bd497243",
-        "830264a95828084109f5e7b0edffe357",
         "c24246d25d23e1c883acfad3de5e9585"
       ],
       "correlation_ambiguous": true,
@@ -5114,7 +5075,6 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "830264a95828084109f5e7b0edffe357",
         "c24246d25d23e1c883acfad3de5e9585",
         "dd7d962c7fe2636603c07cea1b7d90b6"
       ],
@@ -5145,12 +5105,11 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "100da6fb77795c318413a10871dc8322",
         "94e956612f2b77b326816c000b77aa26",
         "e935aa3e1867c9fce22f03b037bf4e26"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-100da6fb77795c318413a10871dc8322"
+      "group_id": "group-763b03471d0c48d8cff72c2ca1a66ec8"
     },
     {
       "rule_id": "SS-045",
@@ -5176,12 +5135,11 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "100da6fb77795c318413a10871dc8322",
         "763b03471d0c48d8cff72c2ca1a66ec8",
         "e935aa3e1867c9fce22f03b037bf4e26"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-100da6fb77795c318413a10871dc8322"
+      "group_id": "group-763b03471d0c48d8cff72c2ca1a66ec8"
     },
     {
       "rule_id": "SS-019",
@@ -5230,12 +5188,11 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "280073fd0c392575b928a4eec05ee5d9",
         "d4fd1d5fb0fa4be8ccc29deec9906254",
         "e4d1d7c7329ff42ad1330aa88e145a75"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-280073fd0c392575b928a4eec05ee5d9"
+      "group_id": "group-d4fd1d5fb0fa4be8ccc29deec9906254"
     },
     {
       "rule_id": "SS-045",
@@ -5261,12 +5218,11 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "280073fd0c392575b928a4eec05ee5d9",
         "e1f40c9883b82b58e7e8c067bc28c021",
         "e4d1d7c7329ff42ad1330aa88e145a75"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-280073fd0c392575b928a4eec05ee5d9"
+      "group_id": "group-d4fd1d5fb0fa4be8ccc29deec9906254"
     },
     {
       "rule_id": "SS-041",
@@ -5559,7 +5515,6 @@
       },
       "related": [
         "469cd6c550dd837e334ddfea70a7b959",
-        "af85bf440d0340bcb30935ebaf8504cc",
         "bdf3b0c31758e632a82f8f89d0082eb8"
       ],
       "correlation_ambiguous": true,
@@ -5590,7 +5545,6 @@
       },
       "related": [
         "a8f84b11be78a859620a1e96419831d2",
-        "af85bf440d0340bcb30935ebaf8504cc",
         "bdf3b0c31758e632a82f8f89d0082eb8"
       ],
       "correlation_ambiguous": true,
@@ -5846,12 +5800,11 @@
         "entry_point": "Paymaster::payout"
       },
       "related": [
-        "0be9f5344f226568677ab5e99abfc6f4",
         "7b9c2285cafe0c7695c46f22694bbda5",
         "f9c9ecc3338f8b60458af0e53ed0279a"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-0be9f5344f226568677ab5e99abfc6f4"
+      "group_id": "group-7b9c2285cafe0c7695c46f22694bbda5"
     },
     {
       "rule_id": "SS-044",
@@ -5876,13 +5829,7 @@
         "reachability": "reachable",
         "entry_point": "Paymaster::payout"
       },
-      "related": [
-        "7b9c2285cafe0c7695c46f22694bbda5",
-        "d5475c0cbf4d93267f0783dbf8255c86",
-        "f9c9ecc3338f8b60458af0e53ed0279a"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-0be9f5344f226568677ab5e99abfc6f4"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -5909,7 +5856,6 @@
       },
       "related": [
         "55904d1b35e0443f18361b1440bd97f7",
-        "8adc97c9ebea073ca91b1be726aadb3c",
         "acede228d48f4693b023d19b85fdff01"
       ],
       "correlation_ambiguous": true,
@@ -5938,13 +5884,7 @@
         "reachability": "reachable",
         "entry_point": "Router::route"
       },
-      "related": [
-        "55904d1b35e0443f18361b1440bd97f7",
-        "a362fd34490f0f54cfdbbb67ce42d6ee",
-        "acede228d48f4693b023d19b85fdff01"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-55904d1b35e0443f18361b1440bd97f7"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-007",
@@ -5994,8 +5934,7 @@
       },
       "related": [
         "9e5c95f2359558ad02557940a2113ca4",
-        "e5053eb8c254a77c84f95f7ecbd5026c",
-        "eef1aae7728ff3da31ba5b3bb1fc3ca2"
+        "e5053eb8c254a77c84f95f7ecbd5026c"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-7d4a08e424b4e0ffc20ef938ea5e2000"
@@ -6023,13 +5962,7 @@
         "reachability": "reachable",
         "entry_point": "Payments::pay"
       },
-      "related": [
-        "7d4a08e424b4e0ffc20ef938ea5e2000",
-        "9e5c95f2359558ad02557940a2113ca4",
-        "e5053eb8c254a77c84f95f7ecbd5026c"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-7d4a08e424b4e0ffc20ef938ea5e2000"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-039",
@@ -6083,12 +6016,11 @@
         "entry_point": "Payments::pay_configured"
       },
       "related": [
-        "328b650bdb827caae9d740968006f0dc",
         "40814c10be9dce76435571e9ad3c9eab",
         "c7e4ffa61cf7ff8f67e9c651434accef"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-328b650bdb827caae9d740968006f0dc"
+      "group_id": "group-40814c10be9dce76435571e9ad3c9eab"
     },
     {
       "rule_id": "SS-044",
@@ -6113,13 +6045,7 @@
         "reachability": "reachable",
         "entry_point": "Payments::pay_configured"
       },
-      "related": [
-        "40814c10be9dce76435571e9ad3c9eab",
-        "547dea37a4cd38f87a0e74848ce1949d",
-        "c7e4ffa61cf7ff8f67e9c651434accef"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-328b650bdb827caae9d740968006f0dc"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -6146,7 +6072,6 @@
       },
       "related": [
         "269e9a7fa83e614b9bd3d17b502175a5",
-        "2c0ad5f35847c792f4f0c2601a5310f3",
         "51b60ca5ffa9f7c9d2b54307b1954fc8"
       ],
       "correlation_ambiguous": true,
@@ -6175,13 +6100,7 @@
         "reachability": "reachable",
         "entry_point": "Paymaster::payout"
       },
-      "related": [
-        "269e9a7fa83e614b9bd3d17b502175a5",
-        "51b60ca5ffa9f7c9d2b54307b1954fc8",
-        "e8bbd271b173fc302e7875bd7557d93b"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-269e9a7fa83e614b9bd3d17b502175a5"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -6208,7 +6127,6 @@
       },
       "related": [
         "44550e6cb68988201bdd4af55ebf16fc",
-        "bb133c7cb974e38979862568c7ae8504",
         "d29c8d617e14f3f024df7360ed7b8c87"
       ],
       "correlation_ambiguous": true,
@@ -6237,13 +6155,7 @@
         "reachability": "reachable",
         "entry_point": "Router::route"
       },
-      "related": [
-        "16ae2ff5dac988b965881be178ce6079",
-        "44550e6cb68988201bdd4af55ebf16fc",
-        "d29c8d617e14f3f024df7360ed7b8c87"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-16ae2ff5dac988b965881be178ce6079"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -6270,7 +6182,6 @@
       },
       "related": [
         "2af3668a68b8b8fff15113220e75af66",
-        "85a2b2f1a89e41ebe961cf8e0ddc7d59",
         "f78fd32b10f19b418bf1fbaf779b567c"
       ],
       "correlation_ambiguous": true,
@@ -6299,13 +6210,7 @@
         "reachability": "reachable",
         "entry_point": "Paymaster::payout"
       },
-      "related": [
-        "2af3668a68b8b8fff15113220e75af66",
-        "3dfc41148c088ed584c759e633059253",
-        "f78fd32b10f19b418bf1fbaf779b567c"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-2af3668a68b8b8fff15113220e75af66"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-003",
@@ -6852,7 +6757,6 @@
       },
       "related": [
         "4f18340a06996e753ec0d061626c2e6c",
-        "60dcd6e6d8870acb998437dcc30148bb",
         "8b86f2b60e6a444b286971c481179811"
       ],
       "correlation_ambiguous": true,
@@ -6881,13 +6785,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::withdraw"
       },
-      "related": [
-        "4f18340a06996e753ec0d061626c2e6c",
-        "7868cde3c25c6fe4ad03ed928848d963",
-        "8b86f2b60e6a444b286971c481179811"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-4f18340a06996e753ec0d061626c2e6c"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -6913,12 +6811,11 @@
         "entry_point": "Vault::withdraw"
       },
       "related": [
-        "81e7b60122b5fd2c76f651276d06768a",
         "876ccc895a51000a7b3ba76fc5f69a69",
         "fd7ae9e1a00f6c952bc4f11d3045a6ca"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-81e7b60122b5fd2c76f651276d06768a"
+      "group_id": "group-876ccc895a51000a7b3ba76fc5f69a69"
     },
     {
       "rule_id": "SS-044",
@@ -6943,13 +6840,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::withdraw"
       },
-      "related": [
-        "876ccc895a51000a7b3ba76fc5f69a69",
-        "cf8a4241f25d646a75abbf4a8ebb523e",
-        "fd7ae9e1a00f6c952bc4f11d3045a6ca"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-81e7b60122b5fd2c76f651276d06768a"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -6977,7 +6868,6 @@
       "related": [
         "027400cffb4ba67caee9f8fab09d9ca8",
         "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-        "788438c0f7a3313ffbd14856426b11ed",
         "96471f7dd91c176605db04047f9b0508",
         "d53729124e927bdf3c7454cc7eb67305"
       ],
@@ -7007,15 +6897,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::withdraw"
       },
-      "related": [
-        "027400cffb4ba67caee9f8fab09d9ca8",
-        "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-        "96471f7dd91c176605db04047f9b0508",
-        "a540d0552854c83a2e514ebe3addb904",
-        "d53729124e927bdf3c7454cc7eb67305"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-027400cffb4ba67caee9f8fab09d9ca8"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-044",
@@ -7040,12 +6922,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::payout"
       },
-      "related": [
-        "5c3c42cfe1c31e358e62757e90346c55",
-        "5cdc6740236002705c69fda6050c99dc"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-5c3c42cfe1c31e358e62757e90346c55"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-044",
@@ -7070,12 +6947,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::payout"
       },
-      "related": [
-        "7992578d21c1ebbf70cc32dddd7e007d",
-        "d830436e31c7dae6ebcb77b6726f0a02"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-7992578d21c1ebbf70cc32dddd7e007d"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-044",
@@ -7100,12 +6972,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::payout"
       },
-      "related": [
-        "44bb5534adf09d6dd322efb89ec57b89",
-        "f768e05ab79654785b73117762ee1540"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-44bb5534adf09d6dd322efb89ec57b89"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -7131,7 +6998,6 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "2b5bf3f8376bf0f80ab8ac9f00da94dc",
         "34ec8ca36a47b0434c16fa976a058c3b",
         "c7b3a7a9a6fe3737591682e226256535"
       ],
@@ -7161,13 +7027,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::payout"
       },
-      "related": [
-        "1a0210bc82d9870ef2668c400ed7b078",
-        "34ec8ca36a47b0434c16fa976a058c3b",
-        "c7b3a7a9a6fe3737591682e226256535"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-1a0210bc82d9870ef2668c400ed7b078"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-016",
@@ -7591,7 +7451,6 @@
       },
       "related": [
         "2a136aafe52fc06c90e5402feaea2d8f",
-        "c1094608dc3ee75c4c8599a06d25a9b8",
         "de6b286d5c77a9568c549f49d54db1b7"
       ],
       "correlation_ambiguous": true,
@@ -7620,13 +7479,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::withdraw"
       },
-      "related": [
-        "2a136aafe52fc06c90e5402feaea2d8f",
-        "b246a6af181e82c822350ad4e63a1c99",
-        "de6b286d5c77a9568c549f49d54db1b7"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-2a136aafe52fc06c90e5402feaea2d8f"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -7653,8 +7506,7 @@
       },
       "related": [
         "1b98a6a5f598c533eb1b25bd5b8fe250",
-        "e875a59bfa7d6403272f5677bb5b6c8b",
-        "f37d556c2d707f25f61c7b3db5cc3413"
+        "e875a59bfa7d6403272f5677bb5b6c8b"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-1b98a6a5f598c533eb1b25bd5b8fe250"
@@ -7682,13 +7534,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::withdraw"
       },
-      "related": [
-        "1b98a6a5f598c533eb1b25bd5b8fe250",
-        "3b059e2094045bb07bd10904f219b6cb",
-        "e875a59bfa7d6403272f5677bb5b6c8b"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-1b98a6a5f598c533eb1b25bd5b8fe250"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -7715,7 +7561,6 @@
       },
       "related": [
         "1d86656040628adc2fba7df15720aa4f",
-        "38596df81ee5f515b07be4226e5f9724",
         "91372358a70638073c121aa93fb854ad",
         "abf517d48bfba243b2c0554830570edf",
         "dabd871e475d6d115bb8025943652d89"
@@ -7746,15 +7591,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::withdraw"
       },
-      "related": [
-        "1d86656040628adc2fba7df15720aa4f",
-        "91372358a70638073c121aa93fb854ad",
-        "abf517d48bfba243b2c0554830570edf",
-        "dabd871e475d6d115bb8025943652d89",
-        "ee16d4000bb6d884c3d94aa068300561"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-1d86656040628adc2fba7df15720aa4f"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-039",
@@ -7809,7 +7646,6 @@
       },
       "related": [
         "1b17686e13c2b2079b143094bd497243",
-        "830264a95828084109f5e7b0edffe357",
         "dd7d962c7fe2636603c07cea1b7d90b6"
       ],
       "correlation_ambiguous": true,
@@ -7838,13 +7674,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::payout"
       },
-      "related": [
-        "1b17686e13c2b2079b143094bd497243",
-        "c24246d25d23e1c883acfad3de5e9585",
-        "dd7d962c7fe2636603c07cea1b7d90b6"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-1b17686e13c2b2079b143094bd497243"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-039",
@@ -7898,12 +7728,11 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "100da6fb77795c318413a10871dc8322",
         "763b03471d0c48d8cff72c2ca1a66ec8",
         "94e956612f2b77b326816c000b77aa26"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-100da6fb77795c318413a10871dc8322"
+      "group_id": "group-763b03471d0c48d8cff72c2ca1a66ec8"
     },
     {
       "rule_id": "SS-044",
@@ -7928,13 +7757,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::payout"
       },
-      "related": [
-        "763b03471d0c48d8cff72c2ca1a66ec8",
-        "94e956612f2b77b326816c000b77aa26",
-        "e935aa3e1867c9fce22f03b037bf4e26"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-100da6fb77795c318413a10871dc8322"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-014",
@@ -7960,12 +7783,11 @@
         "entry_point": "Vault::payout"
       },
       "related": [
-        "280073fd0c392575b928a4eec05ee5d9",
         "d4fd1d5fb0fa4be8ccc29deec9906254",
         "e1f40c9883b82b58e7e8c067bc28c021"
       ],
       "correlation_ambiguous": true,
-      "group_id": "group-280073fd0c392575b928a4eec05ee5d9"
+      "group_id": "group-d4fd1d5fb0fa4be8ccc29deec9906254"
     },
     {
       "rule_id": "SS-044",
@@ -7990,13 +7812,7 @@
         "reachability": "reachable",
         "entry_point": "Vault::payout"
       },
-      "related": [
-        "d4fd1d5fb0fa4be8ccc29deec9906254",
-        "e1f40c9883b82b58e7e8c067bc28c021",
-        "e4d1d7c7329ff42ad1330aa88e145a75"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-280073fd0c392575b928a4eec05ee5d9"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-031",
@@ -8217,8 +8033,7 @@
       },
       "related": [
         "469cd6c550dd837e334ddfea70a7b959",
-        "a8f84b11be78a859620a1e96419831d2",
-        "af85bf440d0340bcb30935ebaf8504cc"
+        "a8f84b11be78a859620a1e96419831d2"
       ],
       "correlation_ambiguous": true,
       "group_id": "group-469cd6c550dd837e334ddfea70a7b959"
@@ -8246,13 +8061,7 @@
         "reachability": "reachable",
         "entry_point": "Contract::payout"
       },
-      "related": [
-        "469cd6c550dd837e334ddfea70a7b959",
-        "a8f84b11be78a859620a1e96419831d2",
-        "bdf3b0c31758e632a82f8f89d0082eb8"
-      ],
-      "correlation_ambiguous": true,
-      "group_id": "group-469cd6c550dd837e334ddfea70a7b959"
+      "correlation_ambiguous": true
     },
     {
       "rule_id": "SS-021",
@@ -11814,19 +11623,17 @@
     },
     {
       "id": "group-027400cffb4ba67caee9f8fab09d9ca8",
-      "explanation": "findings share an overlapping source span (rules: SS-013, SS-014, SS-019, SS-028, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-013, SS-014, SS-019, SS-028, SS-045)",
       "rule_ids": [
         "SS-013",
         "SS-014",
         "SS-019",
         "SS-028",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "027400cffb4ba67caee9f8fab09d9ca8",
         "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-        "788438c0f7a3313ffbd14856426b11ed",
         "96471f7dd91c176605db04047f9b0508",
         "a540d0552854c83a2e514ebe3addb904",
         "d53729124e927bdf3c7454cc7eb67305"
@@ -11949,22 +11756,6 @@
       ]
     },
     {
-      "id": "group-0be9f5344f226568677ab5e99abfc6f4",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
-      "rule_ids": [
-        "SS-014",
-        "SS-019",
-        "SS-044",
-        "SS-045"
-      ],
-      "fingerprints": [
-        "0be9f5344f226568677ab5e99abfc6f4",
-        "7b9c2285cafe0c7695c46f22694bbda5",
-        "d5475c0cbf4d93267f0783dbf8255c86",
-        "f9c9ecc3338f8b60458af0e53ed0279a"
-      ]
-    },
-    {
       "id": "group-0cb1efb1a006f0e476a1be0487adfab4",
       "explanation": "findings share an overlapping source span (rules: SS-001, SS-011, SS-016)",
       "rule_ids": [
@@ -12026,22 +11817,6 @@
       "fingerprints": [
         "0f62769aa68303799bfc41e2a79f8861",
         "1c44dedf7609d76135e1e2acc13067ac"
-      ]
-    },
-    {
-      "id": "group-100da6fb77795c318413a10871dc8322",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
-      "rule_ids": [
-        "SS-014",
-        "SS-019",
-        "SS-044",
-        "SS-045"
-      ],
-      "fingerprints": [
-        "100da6fb77795c318413a10871dc8322",
-        "763b03471d0c48d8cff72c2ca1a66ec8",
-        "94e956612f2b77b326816c000b77aa26",
-        "e935aa3e1867c9fce22f03b037bf4e26"
       ]
     },
     {
@@ -12110,17 +11885,15 @@
     },
     {
       "id": "group-16ae2ff5dac988b965881be178ce6079",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "16ae2ff5dac988b965881be178ce6079",
         "44550e6cb68988201bdd4af55ebf16fc",
-        "bb133c7cb974e38979862568c7ae8504",
         "d29c8d617e14f3f024df7360ed7b8c87"
       ]
     },
@@ -12176,32 +11949,28 @@
     },
     {
       "id": "group-1a0210bc82d9870ef2668c400ed7b078",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "1a0210bc82d9870ef2668c400ed7b078",
-        "2b5bf3f8376bf0f80ab8ac9f00da94dc",
         "34ec8ca36a47b0434c16fa976a058c3b",
         "c7b3a7a9a6fe3737591682e226256535"
       ]
     },
     {
       "id": "group-1b17686e13c2b2079b143094bd497243",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "1b17686e13c2b2079b143094bd497243",
-        "830264a95828084109f5e7b0edffe357",
         "c24246d25d23e1c883acfad3de5e9585",
         "dd7d962c7fe2636603c07cea1b7d90b6"
       ]
@@ -12220,18 +11989,16 @@
     },
     {
       "id": "group-1b98a6a5f598c533eb1b25bd5b8fe250",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "1b98a6a5f598c533eb1b25bd5b8fe250",
         "3b059e2094045bb07bd10904f219b6cb",
-        "e875a59bfa7d6403272f5677bb5b6c8b",
-        "f37d556c2d707f25f61c7b3db5cc3413"
+        "e875a59bfa7d6403272f5677bb5b6c8b"
       ]
     },
     {
@@ -12248,18 +12015,16 @@
     },
     {
       "id": "group-1d86656040628adc2fba7df15720aa4f",
-      "explanation": "findings share an overlapping source span (rules: SS-013, SS-014, SS-019, SS-028, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-013, SS-014, SS-019, SS-028, SS-045)",
       "rule_ids": [
         "SS-013",
         "SS-014",
         "SS-019",
         "SS-028",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "1d86656040628adc2fba7df15720aa4f",
-        "38596df81ee5f515b07be4226e5f9724",
         "91372358a70638073c121aa93fb854ad",
         "abf517d48bfba243b2c0554830570edf",
         "dabd871e475d6d115bb8025943652d89",
@@ -12366,34 +12131,16 @@
     },
     {
       "id": "group-269e9a7fa83e614b9bd3d17b502175a5",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "269e9a7fa83e614b9bd3d17b502175a5",
-        "2c0ad5f35847c792f4f0c2601a5310f3",
         "51b60ca5ffa9f7c9d2b54307b1954fc8",
         "e8bbd271b173fc302e7875bd7557d93b"
-      ]
-    },
-    {
-      "id": "group-280073fd0c392575b928a4eec05ee5d9",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
-      "rule_ids": [
-        "SS-014",
-        "SS-019",
-        "SS-044",
-        "SS-045"
-      ],
-      "fingerprints": [
-        "280073fd0c392575b928a4eec05ee5d9",
-        "d4fd1d5fb0fa4be8ccc29deec9906254",
-        "e1f40c9883b82b58e7e8c067bc28c021",
-        "e4d1d7c7329ff42ad1330aa88e145a75"
       ]
     },
     {
@@ -12410,17 +12157,15 @@
     },
     {
       "id": "group-2a136aafe52fc06c90e5402feaea2d8f",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "2a136aafe52fc06c90e5402feaea2d8f",
         "b246a6af181e82c822350ad4e63a1c99",
-        "c1094608dc3ee75c4c8599a06d25a9b8",
         "de6b286d5c77a9568c549f49d54db1b7"
       ]
     },
@@ -12464,17 +12209,15 @@
     },
     {
       "id": "group-2af3668a68b8b8fff15113220e75af66",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "2af3668a68b8b8fff15113220e75af66",
         "3dfc41148c088ed584c759e633059253",
-        "85a2b2f1a89e41ebe961cf8e0ddc7d59",
         "f78fd32b10f19b418bf1fbaf779b567c"
       ]
     },
@@ -12512,22 +12255,6 @@
       "fingerprints": [
         "31a63e495cc4a167de984fc61b412787",
         "9d121bdfd459606ded2db6ea4db1ec51"
-      ]
-    },
-    {
-      "id": "group-328b650bdb827caae9d740968006f0dc",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
-      "rule_ids": [
-        "SS-014",
-        "SS-019",
-        "SS-044",
-        "SS-045"
-      ],
-      "fingerprints": [
-        "328b650bdb827caae9d740968006f0dc",
-        "40814c10be9dce76435571e9ad3c9eab",
-        "547dea37a4cd38f87a0e74848ce1949d",
-        "c7e4ffa61cf7ff8f67e9c651434accef"
       ]
     },
     {
@@ -12633,6 +12360,20 @@
       ]
     },
     {
+      "id": "group-40814c10be9dce76435571e9ad3c9eab",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
+      "rule_ids": [
+        "SS-014",
+        "SS-019",
+        "SS-045"
+      ],
+      "fingerprints": [
+        "40814c10be9dce76435571e9ad3c9eab",
+        "547dea37a4cd38f87a0e74848ce1949d",
+        "c7e4ffa61cf7ff8f67e9c651434accef"
+      ]
+    },
+    {
       "id": "group-41ed9d12c0503c96aef8d8dd7752f0f9",
       "explanation": "findings share an overlapping source span (rules: SS-004, SS-039)",
       "rule_ids": [
@@ -12672,31 +12413,27 @@
     },
     {
       "id": "group-44bb5534adf09d6dd322efb89ec57b89",
-      "explanation": "findings share an overlapping source span (rules: SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-019, SS-045)",
       "rule_ids": [
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "44bb5534adf09d6dd322efb89ec57b89",
-        "8ac6744f5fb6451bd7069bc548dbed20",
         "f768e05ab79654785b73117762ee1540"
       ]
     },
     {
       "id": "group-469cd6c550dd837e334ddfea70a7b959",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "469cd6c550dd837e334ddfea70a7b959",
         "a8f84b11be78a859620a1e96419831d2",
-        "af85bf440d0340bcb30935ebaf8504cc",
         "bdf3b0c31758e632a82f8f89d0082eb8"
       ]
     },
@@ -12752,16 +12489,14 @@
     },
     {
       "id": "group-4f18340a06996e753ec0d061626c2e6c",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "4f18340a06996e753ec0d061626c2e6c",
-        "60dcd6e6d8870acb998437dcc30148bb",
         "7868cde3c25c6fe4ad03ed928848d963",
         "8b86f2b60e6a444b286971c481179811"
       ]
@@ -12804,16 +12539,14 @@
     },
     {
       "id": "group-55904d1b35e0443f18361b1440bd97f7",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "55904d1b35e0443f18361b1440bd97f7",
-        "8adc97c9ebea073ca91b1be726aadb3c",
         "a362fd34490f0f54cfdbbb67ce42d6ee",
         "acede228d48f4693b023d19b85fdff01"
       ]
@@ -12844,16 +12577,14 @@
     },
     {
       "id": "group-5c3c42cfe1c31e358e62757e90346c55",
-      "explanation": "findings share an overlapping source span (rules: SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-019, SS-045)",
       "rule_ids": [
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "5c3c42cfe1c31e358e62757e90346c55",
-        "5cdc6740236002705c69fda6050c99dc",
-        "eaf81a87f58710688ca1496570ccedee"
+        "5cdc6740236002705c69fda6050c99dc"
       ]
     },
     {
@@ -13005,17 +12736,43 @@
       ]
     },
     {
+      "id": "group-763b03471d0c48d8cff72c2ca1a66ec8",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
+      "rule_ids": [
+        "SS-014",
+        "SS-019",
+        "SS-045"
+      ],
+      "fingerprints": [
+        "763b03471d0c48d8cff72c2ca1a66ec8",
+        "94e956612f2b77b326816c000b77aa26",
+        "e935aa3e1867c9fce22f03b037bf4e26"
+      ]
+    },
+    {
       "id": "group-7992578d21c1ebbf70cc32dddd7e007d",
-      "explanation": "findings share an overlapping source span (rules: SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-019, SS-045)",
       "rule_ids": [
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "7992578d21c1ebbf70cc32dddd7e007d",
-        "ab3aa1676a7dc29ade3bb462a73fe0b8",
         "d830436e31c7dae6ebcb77b6726f0a02"
+      ]
+    },
+    {
+      "id": "group-7b9c2285cafe0c7695c46f22694bbda5",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
+      "rule_ids": [
+        "SS-014",
+        "SS-019",
+        "SS-045"
+      ],
+      "fingerprints": [
+        "7b9c2285cafe0c7695c46f22694bbda5",
+        "d5475c0cbf4d93267f0783dbf8255c86",
+        "f9c9ecc3338f8b60458af0e53ed0279a"
       ]
     },
     {
@@ -13044,18 +12801,16 @@
     },
     {
       "id": "group-7d4a08e424b4e0ffc20ef938ea5e2000",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
       "rule_ids": [
         "SS-014",
         "SS-019",
-        "SS-044",
         "SS-045"
       ],
       "fingerprints": [
         "7d4a08e424b4e0ffc20ef938ea5e2000",
         "9e5c95f2359558ad02557940a2113ca4",
-        "e5053eb8c254a77c84f95f7ecbd5026c",
-        "eef1aae7728ff3da31ba5b3bb1fc3ca2"
+        "e5053eb8c254a77c84f95f7ecbd5026c"
       ]
     },
     {
@@ -13068,22 +12823,6 @@
       "fingerprints": [
         "7f12d0173ea697e9a985a03d3aef0497",
         "fd3cf84445f4f4050a2de83a28f896d4"
-      ]
-    },
-    {
-      "id": "group-81e7b60122b5fd2c76f651276d06768a",
-      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-044, SS-045)",
-      "rule_ids": [
-        "SS-014",
-        "SS-019",
-        "SS-044",
-        "SS-045"
-      ],
-      "fingerprints": [
-        "81e7b60122b5fd2c76f651276d06768a",
-        "876ccc895a51000a7b3ba76fc5f69a69",
-        "cf8a4241f25d646a75abbf4a8ebb523e",
-        "fd7ae9e1a00f6c952bc4f11d3045a6ca"
       ]
     },
     {
@@ -13112,6 +12851,20 @@
         "85ba58ea7d3b573c39e8fe1ff7c2d33f",
         "878a1181fd5de08fedc6865d935505a3",
         "e643e1d3971e442d984716915f5a110a"
+      ]
+    },
+    {
+      "id": "group-876ccc895a51000a7b3ba76fc5f69a69",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
+      "rule_ids": [
+        "SS-014",
+        "SS-019",
+        "SS-045"
+      ],
+      "fingerprints": [
+        "876ccc895a51000a7b3ba76fc5f69a69",
+        "cf8a4241f25d646a75abbf4a8ebb523e",
+        "fd7ae9e1a00f6c952bc4f11d3045a6ca"
       ]
     },
     {
@@ -13284,6 +13037,20 @@
       "fingerprints": [
         "bcbc4bf8f3846a25b53e32edf6b0731b",
         "c45831d99040d8c2bf8998b3beb7b4f8"
+      ]
+    },
+    {
+      "id": "group-d4fd1d5fb0fa4be8ccc29deec9906254",
+      "explanation": "findings share an overlapping source span (rules: SS-014, SS-019, SS-045)",
+      "rule_ids": [
+        "SS-014",
+        "SS-019",
+        "SS-045"
+      ],
+      "fingerprints": [
+        "d4fd1d5fb0fa4be8ccc29deec9906254",
+        "e1f40c9883b82b58e7e8c067bc28c021",
+        "e4d1d7c7329ff42ad1330aa88e145a75"
       ]
     },
     {

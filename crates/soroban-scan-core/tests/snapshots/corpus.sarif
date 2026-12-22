@@ -2374,7 +2374,6 @@
             "relatedIds": [
               "027400cffb4ba67caee9f8fab09d9ca8",
               "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-              "788438c0f7a3313ffbd14856426b11ed",
               "a540d0552854c83a2e514ebe3addb904",
               "d53729124e927bdf3c7454cc7eb67305"
             ],
@@ -2411,7 +2410,6 @@
             "groupId": "group-027400cffb4ba67caee9f8fab09d9ca8",
             "relatedIds": [
               "027400cffb4ba67caee9f8fab09d9ca8",
-              "788438c0f7a3313ffbd14856426b11ed",
               "96471f7dd91c176605db04047f9b0508",
               "a540d0552854c83a2e514ebe3addb904",
               "d53729124e927bdf3c7454cc7eb67305"
@@ -3190,7 +3188,6 @@
             "groupId": "group-1d86656040628adc2fba7df15720aa4f",
             "relatedIds": [
               "1d86656040628adc2fba7df15720aa4f",
-              "38596df81ee5f515b07be4226e5f9724",
               "abf517d48bfba243b2c0554830570edf",
               "dabd871e475d6d115bb8025943652d89",
               "ee16d4000bb6d884c3d94aa068300561"
@@ -3228,7 +3225,6 @@
             "groupId": "group-1d86656040628adc2fba7df15720aa4f",
             "relatedIds": [
               "1d86656040628adc2fba7df15720aa4f",
-              "38596df81ee5f515b07be4226e5f9724",
               "91372358a70638073c121aa93fb854ad",
               "abf517d48bfba243b2c0554830570edf",
               "ee16d4000bb6d884c3d94aa068300561"
@@ -3942,9 +3938,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-0be9f5344f226568677ab5e99abfc6f4",
+            "groupId": "group-7b9c2285cafe0c7695c46f22694bbda5",
             "relatedIds": [
-              "0be9f5344f226568677ab5e99abfc6f4",
               "d5475c0cbf4d93267f0783dbf8255c86",
               "f9c9ecc3338f8b60458af0e53ed0279a"
             ],
@@ -3978,9 +3973,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-0be9f5344f226568677ab5e99abfc6f4",
+            "groupId": "group-7b9c2285cafe0c7695c46f22694bbda5",
             "relatedIds": [
-              "0be9f5344f226568677ab5e99abfc6f4",
               "7b9c2285cafe0c7695c46f22694bbda5",
               "d5475c0cbf4d93267f0783dbf8255c86"
             ],
@@ -4017,7 +4011,6 @@
             "groupId": "group-55904d1b35e0443f18361b1440bd97f7",
             "relatedIds": [
               "55904d1b35e0443f18361b1440bd97f7",
-              "8adc97c9ebea073ca91b1be726aadb3c",
               "a362fd34490f0f54cfdbbb67ce42d6ee"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
@@ -4052,7 +4045,6 @@
             "correlationAmbiguous": true,
             "groupId": "group-55904d1b35e0443f18361b1440bd97f7",
             "relatedIds": [
-              "8adc97c9ebea073ca91b1be726aadb3c",
               "a362fd34490f0f54cfdbbb67ce42d6ee",
               "acede228d48f4693b023d19b85fdff01"
             ],
@@ -4089,8 +4081,7 @@
             "groupId": "group-7d4a08e424b4e0ffc20ef938ea5e2000",
             "relatedIds": [
               "7d4a08e424b4e0ffc20ef938ea5e2000",
-              "9e5c95f2359558ad02557940a2113ca4",
-              "eef1aae7728ff3da31ba5b3bb1fc3ca2"
+              "9e5c95f2359558ad02557940a2113ca4"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
             "severity": "medium"
@@ -4125,8 +4116,7 @@
             "groupId": "group-7d4a08e424b4e0ffc20ef938ea5e2000",
             "relatedIds": [
               "7d4a08e424b4e0ffc20ef938ea5e2000",
-              "e5053eb8c254a77c84f95f7ecbd5026c",
-              "eef1aae7728ff3da31ba5b3bb1fc3ca2"
+              "e5053eb8c254a77c84f95f7ecbd5026c"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
             "severity": "medium"
@@ -4158,9 +4148,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-328b650bdb827caae9d740968006f0dc",
+            "groupId": "group-40814c10be9dce76435571e9ad3c9eab",
             "relatedIds": [
-              "328b650bdb827caae9d740968006f0dc",
               "547dea37a4cd38f87a0e74848ce1949d",
               "c7e4ffa61cf7ff8f67e9c651434accef"
             ],
@@ -4194,9 +4183,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-328b650bdb827caae9d740968006f0dc",
+            "groupId": "group-40814c10be9dce76435571e9ad3c9eab",
             "relatedIds": [
-              "328b650bdb827caae9d740968006f0dc",
               "40814c10be9dce76435571e9ad3c9eab",
               "547dea37a4cd38f87a0e74848ce1949d"
             ],
@@ -4233,7 +4221,6 @@
             "groupId": "group-269e9a7fa83e614b9bd3d17b502175a5",
             "relatedIds": [
               "269e9a7fa83e614b9bd3d17b502175a5",
-              "2c0ad5f35847c792f4f0c2601a5310f3",
               "e8bbd271b173fc302e7875bd7557d93b"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
@@ -4268,7 +4255,6 @@
             "correlationAmbiguous": true,
             "groupId": "group-269e9a7fa83e614b9bd3d17b502175a5",
             "relatedIds": [
-              "2c0ad5f35847c792f4f0c2601a5310f3",
               "51b60ca5ffa9f7c9d2b54307b1954fc8",
               "e8bbd271b173fc302e7875bd7557d93b"
             ],
@@ -4305,8 +4291,7 @@
             "groupId": "group-16ae2ff5dac988b965881be178ce6079",
             "relatedIds": [
               "16ae2ff5dac988b965881be178ce6079",
-              "44550e6cb68988201bdd4af55ebf16fc",
-              "bb133c7cb974e38979862568c7ae8504"
+              "44550e6cb68988201bdd4af55ebf16fc"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
             "severity": "medium"
@@ -4341,7 +4326,6 @@
             "groupId": "group-16ae2ff5dac988b965881be178ce6079",
             "relatedIds": [
               "16ae2ff5dac988b965881be178ce6079",
-              "bb133c7cb974e38979862568c7ae8504",
               "d29c8d617e14f3f024df7360ed7b8c87"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
@@ -4377,7 +4361,6 @@
             "groupId": "group-2af3668a68b8b8fff15113220e75af66",
             "relatedIds": [
               "3dfc41148c088ed584c759e633059253",
-              "85a2b2f1a89e41ebe961cf8e0ddc7d59",
               "f78fd32b10f19b418bf1fbaf779b567c"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
@@ -4413,8 +4396,7 @@
             "groupId": "group-2af3668a68b8b8fff15113220e75af66",
             "relatedIds": [
               "2af3668a68b8b8fff15113220e75af66",
-              "3dfc41148c088ed584c759e633059253",
-              "85a2b2f1a89e41ebe961cf8e0ddc7d59"
+              "3dfc41148c088ed584c759e633059253"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
             "severity": "medium"
@@ -4449,7 +4431,6 @@
             "groupId": "group-4f18340a06996e753ec0d061626c2e6c",
             "relatedIds": [
               "4f18340a06996e753ec0d061626c2e6c",
-              "60dcd6e6d8870acb998437dcc30148bb",
               "7868cde3c25c6fe4ad03ed928848d963"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
@@ -4484,7 +4465,6 @@
             "correlationAmbiguous": true,
             "groupId": "group-4f18340a06996e753ec0d061626c2e6c",
             "relatedIds": [
-              "60dcd6e6d8870acb998437dcc30148bb",
               "7868cde3c25c6fe4ad03ed928848d963",
               "8b86f2b60e6a444b286971c481179811"
             ],
@@ -4518,9 +4498,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-81e7b60122b5fd2c76f651276d06768a",
+            "groupId": "group-876ccc895a51000a7b3ba76fc5f69a69",
             "relatedIds": [
-              "81e7b60122b5fd2c76f651276d06768a",
               "876ccc895a51000a7b3ba76fc5f69a69",
               "cf8a4241f25d646a75abbf4a8ebb523e"
             ],
@@ -4554,9 +4533,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-81e7b60122b5fd2c76f651276d06768a",
+            "groupId": "group-876ccc895a51000a7b3ba76fc5f69a69",
             "relatedIds": [
-              "81e7b60122b5fd2c76f651276d06768a",
               "cf8a4241f25d646a75abbf4a8ebb523e",
               "fd7ae9e1a00f6c952bc4f11d3045a6ca"
             ],
@@ -4594,7 +4572,6 @@
             "relatedIds": [
               "027400cffb4ba67caee9f8fab09d9ca8",
               "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-              "788438c0f7a3313ffbd14856426b11ed",
               "96471f7dd91c176605db04047f9b0508",
               "a540d0552854c83a2e514ebe3addb904"
             ],
@@ -4631,7 +4608,6 @@
             "groupId": "group-027400cffb4ba67caee9f8fab09d9ca8",
             "relatedIds": [
               "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-              "788438c0f7a3313ffbd14856426b11ed",
               "96471f7dd91c176605db04047f9b0508",
               "a540d0552854c83a2e514ebe3addb904",
               "d53729124e927bdf3c7454cc7eb67305"
@@ -4668,8 +4644,7 @@
             "correlationAmbiguous": true,
             "groupId": "group-5c3c42cfe1c31e358e62757e90346c55",
             "relatedIds": [
-              "5c3c42cfe1c31e358e62757e90346c55",
-              "eaf81a87f58710688ca1496570ccedee"
+              "5c3c42cfe1c31e358e62757e90346c55"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
             "severity": "medium"
@@ -4703,8 +4678,7 @@
             "correlationAmbiguous": true,
             "groupId": "group-5c3c42cfe1c31e358e62757e90346c55",
             "relatedIds": [
-              "5cdc6740236002705c69fda6050c99dc",
-              "eaf81a87f58710688ca1496570ccedee"
+              "5cdc6740236002705c69fda6050c99dc"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
             "severity": "medium"
@@ -4738,8 +4712,7 @@
             "correlationAmbiguous": true,
             "groupId": "group-7992578d21c1ebbf70cc32dddd7e007d",
             "relatedIds": [
-              "7992578d21c1ebbf70cc32dddd7e007d",
-              "ab3aa1676a7dc29ade3bb462a73fe0b8"
+              "7992578d21c1ebbf70cc32dddd7e007d"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
             "severity": "medium"
@@ -4773,7 +4746,6 @@
             "correlationAmbiguous": true,
             "groupId": "group-7992578d21c1ebbf70cc32dddd7e007d",
             "relatedIds": [
-              "ab3aa1676a7dc29ade3bb462a73fe0b8",
               "d830436e31c7dae6ebcb77b6726f0a02"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
@@ -4808,8 +4780,7 @@
             "correlationAmbiguous": true,
             "groupId": "group-44bb5534adf09d6dd322efb89ec57b89",
             "relatedIds": [
-              "44bb5534adf09d6dd322efb89ec57b89",
-              "8ac6744f5fb6451bd7069bc548dbed20"
+              "44bb5534adf09d6dd322efb89ec57b89"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
             "severity": "medium"
@@ -4843,7 +4814,6 @@
             "correlationAmbiguous": true,
             "groupId": "group-44bb5534adf09d6dd322efb89ec57b89",
             "relatedIds": [
-              "8ac6744f5fb6451bd7069bc548dbed20",
               "f768e05ab79654785b73117762ee1540"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
@@ -4879,7 +4849,6 @@
             "groupId": "group-1a0210bc82d9870ef2668c400ed7b078",
             "relatedIds": [
               "1a0210bc82d9870ef2668c400ed7b078",
-              "2b5bf3f8376bf0f80ab8ac9f00da94dc",
               "c7b3a7a9a6fe3737591682e226256535"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
@@ -4915,7 +4884,6 @@
             "groupId": "group-1a0210bc82d9870ef2668c400ed7b078",
             "relatedIds": [
               "1a0210bc82d9870ef2668c400ed7b078",
-              "2b5bf3f8376bf0f80ab8ac9f00da94dc",
               "34ec8ca36a47b0434c16fa976a058c3b"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
@@ -5215,8 +5183,7 @@
             "groupId": "group-2a136aafe52fc06c90e5402feaea2d8f",
             "relatedIds": [
               "2a136aafe52fc06c90e5402feaea2d8f",
-              "b246a6af181e82c822350ad4e63a1c99",
-              "c1094608dc3ee75c4c8599a06d25a9b8"
+              "b246a6af181e82c822350ad4e63a1c99"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
             "severity": "medium"
@@ -5251,7 +5218,6 @@
             "groupId": "group-2a136aafe52fc06c90e5402feaea2d8f",
             "relatedIds": [
               "b246a6af181e82c822350ad4e63a1c99",
-              "c1094608dc3ee75c4c8599a06d25a9b8",
               "de6b286d5c77a9568c549f49d54db1b7"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
@@ -5287,8 +5253,7 @@
             "groupId": "group-1b98a6a5f598c533eb1b25bd5b8fe250",
             "relatedIds": [
               "3b059e2094045bb07bd10904f219b6cb",
-              "e875a59bfa7d6403272f5677bb5b6c8b",
-              "f37d556c2d707f25f61c7b3db5cc3413"
+              "e875a59bfa7d6403272f5677bb5b6c8b"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
             "severity": "medium"
@@ -5323,8 +5288,7 @@
             "groupId": "group-1b98a6a5f598c533eb1b25bd5b8fe250",
             "relatedIds": [
               "1b98a6a5f598c533eb1b25bd5b8fe250",
-              "3b059e2094045bb07bd10904f219b6cb",
-              "f37d556c2d707f25f61c7b3db5cc3413"
+              "3b059e2094045bb07bd10904f219b6cb"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
             "severity": "medium"
@@ -5388,7 +5352,6 @@
             "groupId": "group-1d86656040628adc2fba7df15720aa4f",
             "relatedIds": [
               "1d86656040628adc2fba7df15720aa4f",
-              "38596df81ee5f515b07be4226e5f9724",
               "91372358a70638073c121aa93fb854ad",
               "dabd871e475d6d115bb8025943652d89",
               "ee16d4000bb6d884c3d94aa068300561"
@@ -5425,7 +5388,6 @@
             "correlationAmbiguous": true,
             "groupId": "group-1d86656040628adc2fba7df15720aa4f",
             "relatedIds": [
-              "38596df81ee5f515b07be4226e5f9724",
               "91372358a70638073c121aa93fb854ad",
               "abf517d48bfba243b2c0554830570edf",
               "dabd871e475d6d115bb8025943652d89",
@@ -5493,7 +5455,6 @@
             "groupId": "group-1b17686e13c2b2079b143094bd497243",
             "relatedIds": [
               "1b17686e13c2b2079b143094bd497243",
-              "830264a95828084109f5e7b0edffe357",
               "c24246d25d23e1c883acfad3de5e9585"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
@@ -5528,7 +5489,6 @@
             "correlationAmbiguous": true,
             "groupId": "group-1b17686e13c2b2079b143094bd497243",
             "relatedIds": [
-              "830264a95828084109f5e7b0edffe357",
               "c24246d25d23e1c883acfad3de5e9585",
               "dd7d962c7fe2636603c07cea1b7d90b6"
             ],
@@ -5562,9 +5522,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-100da6fb77795c318413a10871dc8322",
+            "groupId": "group-763b03471d0c48d8cff72c2ca1a66ec8",
             "relatedIds": [
-              "100da6fb77795c318413a10871dc8322",
               "94e956612f2b77b326816c000b77aa26",
               "e935aa3e1867c9fce22f03b037bf4e26"
             ],
@@ -5598,9 +5557,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-100da6fb77795c318413a10871dc8322",
+            "groupId": "group-763b03471d0c48d8cff72c2ca1a66ec8",
             "relatedIds": [
-              "100da6fb77795c318413a10871dc8322",
               "763b03471d0c48d8cff72c2ca1a66ec8",
               "e935aa3e1867c9fce22f03b037bf4e26"
             ],
@@ -5663,9 +5621,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-280073fd0c392575b928a4eec05ee5d9",
+            "groupId": "group-d4fd1d5fb0fa4be8ccc29deec9906254",
             "relatedIds": [
-              "280073fd0c392575b928a4eec05ee5d9",
               "d4fd1d5fb0fa4be8ccc29deec9906254",
               "e4d1d7c7329ff42ad1330aa88e145a75"
             ],
@@ -5699,9 +5656,8 @@
             "category": "cross-contract",
             "confidence": "medium",
             "correlationAmbiguous": true,
-            "groupId": "group-280073fd0c392575b928a4eec05ee5d9",
+            "groupId": "group-d4fd1d5fb0fa4be8ccc29deec9906254",
             "relatedIds": [
-              "280073fd0c392575b928a4eec05ee5d9",
               "e1f40c9883b82b58e7e8c067bc28c021",
               "e4d1d7c7329ff42ad1330aa88e145a75"
             ],
@@ -6050,7 +6006,6 @@
             "groupId": "group-469cd6c550dd837e334ddfea70a7b959",
             "relatedIds": [
               "469cd6c550dd837e334ddfea70a7b959",
-              "af85bf440d0340bcb30935ebaf8504cc",
               "bdf3b0c31758e632a82f8f89d0082eb8"
             ],
             "remediation": "Handle the client call result: propagate it with `?`, match on `Ok`/`Err`, use `if let`, or explicitly document and log an intentional ignore. Never leave a fallible cross-contract call as a bare statement or in `let _ =`.",
@@ -6086,7 +6041,6 @@
             "groupId": "group-469cd6c550dd837e334ddfea70a7b959",
             "relatedIds": [
               "a8f84b11be78a859620a1e96419831d2",
-              "af85bf440d0340bcb30935ebaf8504cc",
               "bdf3b0c31758e632a82f8f89d0082eb8"
             ],
             "remediation": "Propagate the result with `?`, match on the error, use `if let`, or explicitly map the failure to a contract error. If a result is intentionally ignored, bind it to a name starting with `_` and document why.",
@@ -6394,9 +6348,8 @@
             "category": "token",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-0be9f5344f226568677ab5e99abfc6f4",
+            "groupId": "group-7b9c2285cafe0c7695c46f22694bbda5",
             "relatedIds": [
-              "0be9f5344f226568677ab5e99abfc6f4",
               "7b9c2285cafe0c7695c46f22694bbda5",
               "f9c9ecc3338f8b60458af0e53ed0279a"
             ],
@@ -6430,12 +6383,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-0be9f5344f226568677ab5e99abfc6f4",
-            "relatedIds": [
-              "7b9c2285cafe0c7695c46f22694bbda5",
-              "d5475c0cbf4d93267f0783dbf8255c86",
-              "f9c9ecc3338f8b60458af0e53ed0279a"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -6469,7 +6416,6 @@
             "groupId": "group-55904d1b35e0443f18361b1440bd97f7",
             "relatedIds": [
               "55904d1b35e0443f18361b1440bd97f7",
-              "8adc97c9ebea073ca91b1be726aadb3c",
               "acede228d48f4693b023d19b85fdff01"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
@@ -6502,12 +6448,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-55904d1b35e0443f18361b1440bd97f7",
-            "relatedIds": [
-              "55904d1b35e0443f18361b1440bd97f7",
-              "a362fd34490f0f54cfdbbb67ce42d6ee",
-              "acede228d48f4693b023d19b85fdff01"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -6570,8 +6510,7 @@
             "groupId": "group-7d4a08e424b4e0ffc20ef938ea5e2000",
             "relatedIds": [
               "9e5c95f2359558ad02557940a2113ca4",
-              "e5053eb8c254a77c84f95f7ecbd5026c",
-              "eef1aae7728ff3da31ba5b3bb1fc3ca2"
+              "e5053eb8c254a77c84f95f7ecbd5026c"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
             "severity": "medium"
@@ -6603,12 +6542,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-7d4a08e424b4e0ffc20ef938ea5e2000",
-            "relatedIds": [
-              "7d4a08e424b4e0ffc20ef938ea5e2000",
-              "9e5c95f2359558ad02557940a2113ca4",
-              "e5053eb8c254a77c84f95f7ecbd5026c"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -6673,9 +6606,8 @@
             "category": "token",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-328b650bdb827caae9d740968006f0dc",
+            "groupId": "group-40814c10be9dce76435571e9ad3c9eab",
             "relatedIds": [
-              "328b650bdb827caae9d740968006f0dc",
               "40814c10be9dce76435571e9ad3c9eab",
               "c7e4ffa61cf7ff8f67e9c651434accef"
             ],
@@ -6709,12 +6641,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-328b650bdb827caae9d740968006f0dc",
-            "relatedIds": [
-              "40814c10be9dce76435571e9ad3c9eab",
-              "547dea37a4cd38f87a0e74848ce1949d",
-              "c7e4ffa61cf7ff8f67e9c651434accef"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -6748,7 +6674,6 @@
             "groupId": "group-269e9a7fa83e614b9bd3d17b502175a5",
             "relatedIds": [
               "269e9a7fa83e614b9bd3d17b502175a5",
-              "2c0ad5f35847c792f4f0c2601a5310f3",
               "51b60ca5ffa9f7c9d2b54307b1954fc8"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
@@ -6781,12 +6706,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-269e9a7fa83e614b9bd3d17b502175a5",
-            "relatedIds": [
-              "269e9a7fa83e614b9bd3d17b502175a5",
-              "51b60ca5ffa9f7c9d2b54307b1954fc8",
-              "e8bbd271b173fc302e7875bd7557d93b"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -6820,7 +6739,6 @@
             "groupId": "group-16ae2ff5dac988b965881be178ce6079",
             "relatedIds": [
               "44550e6cb68988201bdd4af55ebf16fc",
-              "bb133c7cb974e38979862568c7ae8504",
               "d29c8d617e14f3f024df7360ed7b8c87"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
@@ -6853,12 +6771,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-16ae2ff5dac988b965881be178ce6079",
-            "relatedIds": [
-              "16ae2ff5dac988b965881be178ce6079",
-              "44550e6cb68988201bdd4af55ebf16fc",
-              "d29c8d617e14f3f024df7360ed7b8c87"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -6892,7 +6804,6 @@
             "groupId": "group-2af3668a68b8b8fff15113220e75af66",
             "relatedIds": [
               "2af3668a68b8b8fff15113220e75af66",
-              "85a2b2f1a89e41ebe961cf8e0ddc7d59",
               "f78fd32b10f19b418bf1fbaf779b567c"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
@@ -6925,12 +6836,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-2af3668a68b8b8fff15113220e75af66",
-            "relatedIds": [
-              "2af3668a68b8b8fff15113220e75af66",
-              "3dfc41148c088ed584c759e633059253",
-              "f78fd32b10f19b418bf1fbaf779b567c"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -7603,7 +7508,6 @@
             "groupId": "group-4f18340a06996e753ec0d061626c2e6c",
             "relatedIds": [
               "4f18340a06996e753ec0d061626c2e6c",
-              "60dcd6e6d8870acb998437dcc30148bb",
               "8b86f2b60e6a444b286971c481179811"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
@@ -7636,12 +7540,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-4f18340a06996e753ec0d061626c2e6c",
-            "relatedIds": [
-              "4f18340a06996e753ec0d061626c2e6c",
-              "7868cde3c25c6fe4ad03ed928848d963",
-              "8b86f2b60e6a444b286971c481179811"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -7672,9 +7570,8 @@
             "category": "token",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-81e7b60122b5fd2c76f651276d06768a",
+            "groupId": "group-876ccc895a51000a7b3ba76fc5f69a69",
             "relatedIds": [
-              "81e7b60122b5fd2c76f651276d06768a",
               "876ccc895a51000a7b3ba76fc5f69a69",
               "fd7ae9e1a00f6c952bc4f11d3045a6ca"
             ],
@@ -7708,12 +7605,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-81e7b60122b5fd2c76f651276d06768a",
-            "relatedIds": [
-              "876ccc895a51000a7b3ba76fc5f69a69",
-              "cf8a4241f25d646a75abbf4a8ebb523e",
-              "fd7ae9e1a00f6c952bc4f11d3045a6ca"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -7748,7 +7639,6 @@
             "relatedIds": [
               "027400cffb4ba67caee9f8fab09d9ca8",
               "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-              "788438c0f7a3313ffbd14856426b11ed",
               "96471f7dd91c176605db04047f9b0508",
               "d53729124e927bdf3c7454cc7eb67305"
             ],
@@ -7782,14 +7672,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-027400cffb4ba67caee9f8fab09d9ca8",
-            "relatedIds": [
-              "027400cffb4ba67caee9f8fab09d9ca8",
-              "2a86e785ad5ffa58b7b6fe74a5c7ee64",
-              "96471f7dd91c176605db04047f9b0508",
-              "a540d0552854c83a2e514ebe3addb904",
-              "d53729124e927bdf3c7454cc7eb67305"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -7820,11 +7702,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-5c3c42cfe1c31e358e62757e90346c55",
-            "relatedIds": [
-              "5c3c42cfe1c31e358e62757e90346c55",
-              "5cdc6740236002705c69fda6050c99dc"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -7855,11 +7732,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-7992578d21c1ebbf70cc32dddd7e007d",
-            "relatedIds": [
-              "7992578d21c1ebbf70cc32dddd7e007d",
-              "d830436e31c7dae6ebcb77b6726f0a02"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -7890,11 +7762,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-44bb5534adf09d6dd322efb89ec57b89",
-            "relatedIds": [
-              "44bb5534adf09d6dd322efb89ec57b89",
-              "f768e05ab79654785b73117762ee1540"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -7927,7 +7794,6 @@
             "correlationAmbiguous": true,
             "groupId": "group-1a0210bc82d9870ef2668c400ed7b078",
             "relatedIds": [
-              "2b5bf3f8376bf0f80ab8ac9f00da94dc",
               "34ec8ca36a47b0434c16fa976a058c3b",
               "c7b3a7a9a6fe3737591682e226256535"
             ],
@@ -7961,12 +7827,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-1a0210bc82d9870ef2668c400ed7b078",
-            "relatedIds": [
-              "1a0210bc82d9870ef2668c400ed7b078",
-              "34ec8ca36a47b0434c16fa976a058c3b",
-              "c7b3a7a9a6fe3737591682e226256535"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -8483,7 +8343,6 @@
             "groupId": "group-2a136aafe52fc06c90e5402feaea2d8f",
             "relatedIds": [
               "2a136aafe52fc06c90e5402feaea2d8f",
-              "c1094608dc3ee75c4c8599a06d25a9b8",
               "de6b286d5c77a9568c549f49d54db1b7"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
@@ -8516,12 +8375,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-2a136aafe52fc06c90e5402feaea2d8f",
-            "relatedIds": [
-              "2a136aafe52fc06c90e5402feaea2d8f",
-              "b246a6af181e82c822350ad4e63a1c99",
-              "de6b286d5c77a9568c549f49d54db1b7"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -8555,8 +8408,7 @@
             "groupId": "group-1b98a6a5f598c533eb1b25bd5b8fe250",
             "relatedIds": [
               "1b98a6a5f598c533eb1b25bd5b8fe250",
-              "e875a59bfa7d6403272f5677bb5b6c8b",
-              "f37d556c2d707f25f61c7b3db5cc3413"
+              "e875a59bfa7d6403272f5677bb5b6c8b"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
             "severity": "medium"
@@ -8588,12 +8440,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-1b98a6a5f598c533eb1b25bd5b8fe250",
-            "relatedIds": [
-              "1b98a6a5f598c533eb1b25bd5b8fe250",
-              "3b059e2094045bb07bd10904f219b6cb",
-              "e875a59bfa7d6403272f5677bb5b6c8b"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -8627,7 +8473,6 @@
             "groupId": "group-1d86656040628adc2fba7df15720aa4f",
             "relatedIds": [
               "1d86656040628adc2fba7df15720aa4f",
-              "38596df81ee5f515b07be4226e5f9724",
               "91372358a70638073c121aa93fb854ad",
               "abf517d48bfba243b2c0554830570edf",
               "dabd871e475d6d115bb8025943652d89"
@@ -8662,14 +8507,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-1d86656040628adc2fba7df15720aa4f",
-            "relatedIds": [
-              "1d86656040628adc2fba7df15720aa4f",
-              "91372358a70638073c121aa93fb854ad",
-              "abf517d48bfba243b2c0554830570edf",
-              "dabd871e475d6d115bb8025943652d89",
-              "ee16d4000bb6d884c3d94aa068300561"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -8737,7 +8574,6 @@
             "groupId": "group-1b17686e13c2b2079b143094bd497243",
             "relatedIds": [
               "1b17686e13c2b2079b143094bd497243",
-              "830264a95828084109f5e7b0edffe357",
               "dd7d962c7fe2636603c07cea1b7d90b6"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
@@ -8770,12 +8606,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-1b17686e13c2b2079b143094bd497243",
-            "relatedIds": [
-              "1b17686e13c2b2079b143094bd497243",
-              "c24246d25d23e1c883acfad3de5e9585",
-              "dd7d962c7fe2636603c07cea1b7d90b6"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -8840,9 +8670,8 @@
             "category": "token",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-100da6fb77795c318413a10871dc8322",
+            "groupId": "group-763b03471d0c48d8cff72c2ca1a66ec8",
             "relatedIds": [
-              "100da6fb77795c318413a10871dc8322",
               "763b03471d0c48d8cff72c2ca1a66ec8",
               "94e956612f2b77b326816c000b77aa26"
             ],
@@ -8876,12 +8705,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-100da6fb77795c318413a10871dc8322",
-            "relatedIds": [
-              "763b03471d0c48d8cff72c2ca1a66ec8",
-              "94e956612f2b77b326816c000b77aa26",
-              "e935aa3e1867c9fce22f03b037bf4e26"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -8912,9 +8735,8 @@
             "category": "token",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-280073fd0c392575b928a4eec05ee5d9",
+            "groupId": "group-d4fd1d5fb0fa4be8ccc29deec9906254",
             "relatedIds": [
-              "280073fd0c392575b928a4eec05ee5d9",
               "d4fd1d5fb0fa4be8ccc29deec9906254",
               "e1f40c9883b82b58e7e8c067bc28c021"
             ],
@@ -8948,12 +8770,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-280073fd0c392575b928a4eec05ee5d9",
-            "relatedIds": [
-              "d4fd1d5fb0fa4be8ccc29deec9906254",
-              "e1f40c9883b82b58e7e8c067bc28c021",
-              "e4d1d7c7329ff42ad1330aa88e145a75"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },
@@ -9217,8 +9033,7 @@
             "groupId": "group-469cd6c550dd837e334ddfea70a7b959",
             "relatedIds": [
               "469cd6c550dd837e334ddfea70a7b959",
-              "a8f84b11be78a859620a1e96419831d2",
-              "af85bf440d0340bcb30935ebaf8504cc"
+              "a8f84b11be78a859620a1e96419831d2"
             ],
             "remediation": "Validate the amount before transferring, for example reject `amount <= 0` with a typed contract error (or check both bounds when the token has a maximum). Validate once at the entry point and pass the checked value to `transfer`/`transfer_from`.",
             "severity": "medium"
@@ -9250,12 +9065,6 @@
             "category": "cross-contract",
             "confidence": "low",
             "correlationAmbiguous": true,
-            "groupId": "group-469cd6c550dd837e334ddfea70a7b959",
-            "relatedIds": [
-              "469cd6c550dd837e334ddfea70a7b959",
-              "a8f84b11be78a859620a1e96419831d2",
-              "bdf3b0c31758e632a82f8f89d0082eb8"
-            ],
             "remediation": "Validate the address before the cross-contract call. Use a documented helper such as `validate_address`, compare against an address stored at configuration time, or reject addresses that are not on an explicit allowlist. Validate on every path, before the call.",
             "severity": "medium"
           },

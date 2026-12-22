@@ -325,17 +325,33 @@ fn spans_overlap(left: &Finding, right: &Finding) -> bool {
     if normalized_file(left) != normalized_file(right) {
         return false;
     }
-    let left_end = left
-        .location
-        .end_line
-        .unwrap_or(left.location.line)
-        .max(left.location.line);
+    let left_start = left.location.line;
+    let left_end = left.location.end_line.unwrap_or(left_start).max(left_start);
+    let right_start = right.location.line;
     let right_end = right
         .location
         .end_line
-        .unwrap_or(right.location.line)
-        .max(right.location.line);
-    left.location.line <= right_end && right.location.line <= left_end
+        .unwrap_or(right_start)
+        .max(right_start);
+    if !(left_start <= right_end && right_start <= left_end) {
+        return false;
+    }
+    if left_start == left_end && right_start == right_end {
+        let (left_column_start, left_column_end) = column_span(left);
+        let (right_column_start, right_column_end) = column_span(right);
+        return left_column_start <= right_column_end && right_column_start <= left_column_end;
+    }
+    true
+}
+
+fn column_span(finding: &Finding) -> (usize, usize) {
+    match finding.location.column {
+        None => (0, usize::MAX),
+        Some(start) => {
+            let end = finding.location.end_column.unwrap_or(start).max(start);
+            (start, end)
+        }
+    }
 }
 
 /// Returns the identifier the finding names as the affected item.
@@ -555,5 +571,53 @@ mod tests {
             .collect();
         let index = group(&findings);
         assert!(index.groups().is_empty());
+    }
+    #[test]
+    fn same_line_disjoint_columns_are_not_related() {
+        let mut left = finding("SS-001", "src/lib.rs", 10, "storage mutation");
+        left.location = SourceLocation::with_column("src/lib.rs", 10, 5).with_end(10, Some(8));
+        let mut right = finding("SS-008", "src/lib.rs", 10, "unchecked arithmetic");
+        right.location = SourceLocation::with_column("src/lib.rs", 10, 30).with_end(10, Some(35));
+
+        let index = correlate(&[left.clone(), right.clone()]);
+        assert!(index.related_ids(&left.fingerprint).is_empty());
+        assert!(index.related_ids(&right.fingerprint).is_empty());
+
+        let groups = group(&[left, right]);
+        assert!(groups.groups().is_empty());
+    }
+
+    #[test]
+    fn same_line_overlapping_columns_are_related() {
+        let mut left = finding("SS-001", "src/lib.rs", 10, "storage mutation");
+        left.location = SourceLocation::with_column("src/lib.rs", 10, 5).with_end(10, Some(20));
+        let mut right = finding("SS-008", "src/lib.rs", 10, "unchecked arithmetic");
+        right.location = SourceLocation::with_column("src/lib.rs", 10, 18).with_end(10, Some(30));
+
+        let index = correlate(&[left.clone(), right.clone()]);
+        assert_eq!(
+            index.related_ids(&left.fingerprint),
+            std::slice::from_ref(&right.fingerprint)
+        );
+
+        let groups = group(&[left.clone(), right.clone()]);
+        assert_eq!(groups.groups().len(), 1);
+        assert_eq!(
+            groups.group_of(&left.fingerprint),
+            groups.group_of(&right.fingerprint)
+        );
+    }
+
+    #[test]
+    fn same_line_missing_columns_keep_whole_line_behavior() {
+        let mut left = finding("SS-001", "src/lib.rs", 10, "storage mutation");
+        left.location = SourceLocation::with_column("src/lib.rs", 10, 5).with_end(10, Some(8));
+        let right = finding("SS-008", "src/lib.rs", 10, "unchecked arithmetic");
+
+        let index = correlate(&[left.clone(), right.clone()]);
+        assert_eq!(
+            index.related_ids(&left.fingerprint),
+            std::slice::from_ref(&right.fingerprint)
+        );
     }
 }
