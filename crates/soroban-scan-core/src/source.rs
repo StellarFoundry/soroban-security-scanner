@@ -110,14 +110,58 @@ pub struct ContractTypeSummary {
     pub is_public: bool,
     /// Attribute path strings (for example `contracttype`).
     pub attributes: Vec<String>,
+    /// Generic parameters retained as written; they are not instantiated.
+    pub type_parameters: Vec<String>,
+    /// Struct fields, in declaration order.
+    pub fields: Vec<ContractTypeFieldSummary>,
     /// Variant names for enums; empty for structs.
     pub variants: Vec<String>,
+    /// Enum variants with payload fields and source spans.
+    pub variant_details: Vec<ContractTypeVariantSummary>,
     /// 1-based line.
     pub line: usize,
     /// 1-based column.
     pub column: usize,
     /// 1-based end line.
     pub end_line: usize,
+    /// 1-based end column.
+    pub end_column: usize,
+}
+
+/// One field in an annotated contract type or enum variant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContractTypeFieldSummary {
+    /// Field name; tuple fields are unnamed.
+    pub name: Option<String>,
+    /// Written type syntax, preserved without type inference.
+    pub ty: String,
+    /// 1-based start line.
+    pub line: usize,
+    /// 1-based start column.
+    pub column: usize,
+    /// 1-based end line.
+    pub end_line: usize,
+    /// 1-based end column.
+    pub end_column: usize,
+}
+
+/// One enum variant in an annotated contract type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContractTypeVariantSummary {
+    /// Variant name.
+    pub name: String,
+    /// Payload fields, in declaration order.
+    pub fields: Vec<ContractTypeFieldSummary>,
+    /// Explicit discriminant expression, retained as written.
+    pub discriminant: Option<String>,
+    /// 1-based start line.
+    pub line: usize,
+    /// 1-based start column.
+    pub column: usize,
+    /// 1-based end line.
+    pub end_line: usize,
+    /// 1-based end column.
+    pub end_column: usize,
 }
 
 /// A function parameter.
@@ -511,6 +555,10 @@ fn span_end_line<T: Spanned>(node: &T) -> usize {
     node.span().end().line
 }
 
+fn span_end_column<T: Spanned>(node: &T) -> usize {
+    node.span().end().column + 1
+}
+
 fn pat_name(pat: &syn::Pat) -> String {
     match pat {
         syn::Pat::Ident(pi) => pi.ident.to_string(),
@@ -839,8 +887,13 @@ fn walk_items(
                         ContractTypeKind::Struct,
                         &attrs,
                         vis_is_public(&s.vis),
-                        Vec::new(),
-                        (line, column, end_line),
+                        ContractTypeShape {
+                            type_parameters: generic_parameter_names(&s.generics),
+                            fields: contract_type_fields(&s.fields),
+                            variants: Vec::new(),
+                            variant_details: Vec::new(),
+                        },
+                        (line, column, end_line, span_end_column(s)),
                     ));
                 }
             }
@@ -853,14 +906,27 @@ fn walk_items(
                     (line, column, end_line),
                 ));
                 if has_contract_type_attr(&attrs) {
-                    let variants = e.variants.iter().map(|v| v.ident.to_string()).collect();
+                    let variant_details: Vec<_> = e
+                        .variants
+                        .iter()
+                        .map(contract_type_variant_summary)
+                        .collect();
+                    let variants = variant_details
+                        .iter()
+                        .map(|variant| variant.name.clone())
+                        .collect();
                     out_contract_types.push(contract_type_summary(
                         e.ident.to_string(),
                         ContractTypeKind::Enum,
                         &attrs,
                         vis_is_public(&e.vis),
-                        variants,
-                        (line, column, end_line),
+                        ContractTypeShape {
+                            type_parameters: generic_parameter_names(&e.generics),
+                            fields: Vec::new(),
+                            variants,
+                            variant_details,
+                        },
+                        (line, column, end_line, span_end_column(e)),
                     ));
                 }
             }
@@ -1013,7 +1079,7 @@ fn item_summary(
 /// Returns true when the attributes include `#[contracttype]` or
 /// `#[contracterror]`, including fully qualified forms such as
 /// `#[soroban_sdk::contracttype]`.
-fn has_contract_type_attr(attrs: &[syn::Attribute]) -> bool {
+pub(crate) fn has_contract_type_attr(attrs: &[syn::Attribute]) -> bool {
     attrs.iter().any(|attr| {
         matches!(
             attribute_path(attr).rsplit("::").next(),
@@ -1022,23 +1088,91 @@ fn has_contract_type_attr(attrs: &[syn::Attribute]) -> bool {
     })
 }
 
+#[derive(Default)]
+struct ContractTypeShape {
+    type_parameters: Vec<String>,
+    fields: Vec<ContractTypeFieldSummary>,
+    variants: Vec<String>,
+    variant_details: Vec<ContractTypeVariantSummary>,
+}
+
 fn contract_type_summary(
     name: String,
     kind: ContractTypeKind,
     attrs: &[syn::Attribute],
     is_public: bool,
-    variants: Vec<String>,
-    span: (usize, usize, usize),
+    shape: ContractTypeShape,
+    span: (usize, usize, usize, usize),
 ) -> ContractTypeSummary {
     ContractTypeSummary {
         name,
         kind,
         is_public,
         attributes: attribute_paths(attrs),
-        variants,
+        type_parameters: shape.type_parameters,
+        fields: shape.fields,
+        variants: shape.variants,
+        variant_details: shape.variant_details,
         line: span.0,
         column: span.1,
         end_line: span.2,
+        end_column: span.3,
+    }
+}
+
+fn generic_parameter_names(generics: &syn::Generics) -> Vec<String> {
+    generics
+        .params
+        .iter()
+        .map(|parameter| match parameter {
+            syn::GenericParam::Type(parameter) => parameter.ident.to_string(),
+            syn::GenericParam::Lifetime(parameter) => parameter.lifetime.to_string(),
+            syn::GenericParam::Const(parameter) => parameter.ident.to_string(),
+        })
+        .collect()
+}
+
+fn contract_type_fields(fields: &syn::Fields) -> Vec<ContractTypeFieldSummary> {
+    match fields {
+        syn::Fields::Named(fields) => fields
+            .named
+            .iter()
+            .map(|field| contract_type_field(field.ident.as_ref().map(ToString::to_string), field))
+            .collect(),
+        syn::Fields::Unnamed(fields) => fields
+            .unnamed
+            .iter()
+            .map(|field| contract_type_field(None, field))
+            .collect(),
+        syn::Fields::Unit => Vec::new(),
+    }
+}
+
+fn contract_type_field(name: Option<String>, field: &syn::Field) -> ContractTypeFieldSummary {
+    let (line, column) = span_start(field);
+    ContractTypeFieldSummary {
+        name,
+        ty: render_type(&field.ty),
+        line,
+        column,
+        end_line: span_end_line(field),
+        end_column: span_end_column(field),
+    }
+}
+
+fn contract_type_variant_summary(variant: &syn::Variant) -> ContractTypeVariantSummary {
+    let (line, column) = span_start(variant);
+    ContractTypeVariantSummary {
+        name: variant.ident.to_string(),
+        fields: contract_type_fields(&variant.fields),
+        discriminant: variant
+            .discriminant
+            .as_ref()
+            .map(|(_, expression)| expression.to_token_stream().to_string()),
+        line,
+        column,
+        end_line: span_end_line(variant),
+        end_column: span_end_column(variant),
     }
 }
 

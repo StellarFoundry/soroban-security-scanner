@@ -17,10 +17,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use quote::ToTokens;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
 use super::taint::Span;
+use super::type_env::{TypeEnvironment, TypeInfo};
 use crate::model::{Diagnostic, DiagnosticCode};
 use crate::source::ParsedSource;
 
@@ -67,6 +69,8 @@ pub enum UnresolvedReason {
     ReexportDepthLimit,
     /// The call used syntax the syntactic resolver does not model.
     UnsupportedPath,
+    /// The call used a receiver whose concrete type is not known.
+    DynamicDispatch,
 }
 
 impl UnresolvedReason {
@@ -79,6 +83,7 @@ impl UnresolvedReason {
             UnresolvedReason::ReexportCycle => "reexport_cycle",
             UnresolvedReason::ReexportDepthLimit => "reexport_depth_limit",
             UnresolvedReason::UnsupportedPath => "unsupported_path",
+            UnresolvedReason::DynamicDispatch => "dynamic_dispatch",
         }
     }
 }
@@ -484,6 +489,7 @@ struct ModuleNode {
     children: BTreeMap<String, usize>,
     functions: BTreeMap<String, Vec<FunctionId>>,
     impl_types: BTreeMap<String, BTreeMap<String, Vec<FunctionId>>>,
+    trait_impl_types: BTreeMap<(String, String), Vec<FunctionId>>,
     explicit_imports: BTreeMap<String, Vec<ImportEntry>>,
     glob_imports: Vec<ImportEntry>,
 }
@@ -497,6 +503,8 @@ struct RawCall {
     call_path: String,
     span: Span,
     qself: bool,
+    method_name: Option<String>,
+    receiver_type: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -514,7 +522,8 @@ impl GraphBuilder {
             let segments = module_path_segments(&source.module_path);
             let module = self.ensure_module_chain(&source.crate_root, &segments);
             if let Some(file) = &source.syntax {
-                self.visit_items(&file.items, source, module);
+                let type_environment = TypeEnvironment::from_source(source);
+                self.visit_items(&file.items, source, module, &type_environment);
             }
         }
     }
@@ -567,14 +576,20 @@ impl GraphBuilder {
         id
     }
 
-    fn visit_items(&mut self, items: &[syn::Item], source: &ParsedSource, module: usize) {
+    fn visit_items(
+        &mut self,
+        items: &[syn::Item],
+        source: &ParsedSource,
+        module: usize,
+        type_environment: &TypeEnvironment,
+    ) {
         for item in items {
             match item {
                 syn::Item::Use(item_use) => self.add_use(module, item_use, &source.path),
                 syn::Item::Mod(item_mod) => {
                     if let Some((_, nested)) = &item_mod.content {
                         let child = self.ensure_child(module, &item_mod.ident.to_string());
-                        self.visit_items(nested, source, child);
+                        self.visit_items(nested, source, child, type_environment);
                     }
                 }
                 syn::Item::Fn(function) => {
@@ -584,14 +599,25 @@ impl GraphBuilder {
                         fn_span(&function.sig, &function.block),
                         &source.path,
                         None,
+                        None,
                     );
-                    self.collect_calls(id, module, None, &function.block);
+                    self.collect_calls(
+                        id,
+                        module,
+                        None,
+                        type_parameter_names(&function.sig.generics),
+                        &function.block,
+                        type_environment,
+                    );
                 }
                 syn::Item::Impl(item_impl) => {
-                    if item_impl.trait_.is_some() {
-                        continue;
-                    }
                     let type_name = render_type_name(&item_impl.self_ty);
+                    let trait_path: Option<String> = item_impl.trait_.as_ref().map(|(path, _)| {
+                        path.to_token_stream()
+                            .to_string()
+                            .split_whitespace()
+                            .collect::<String>()
+                    });
                     for impl_item in &item_impl.items {
                         if let syn::ImplItem::Fn(function) = impl_item {
                             let id = self.register_function(
@@ -600,12 +626,18 @@ impl GraphBuilder {
                                 fn_span(&function.sig, &function.block),
                                 &source.path,
                                 Some(&type_name),
+                                trait_path.as_deref(),
                             );
                             self.collect_calls(
                                 id,
                                 module,
                                 Some(type_name.clone()),
+                                type_parameter_names(&item_impl.generics)
+                                    .into_iter()
+                                    .chain(type_parameter_names(&function.sig.generics))
+                                    .collect(),
                                 &function.block,
+                                type_environment,
                             );
                         }
                     }
@@ -650,11 +682,15 @@ impl GraphBuilder {
         span: Span,
         file: &Path,
         impl_type: Option<&str>,
+        trait_path: Option<&str>,
     ) -> FunctionId {
         let module_path = self.modules[module].path.clone();
         let mut suffix = Vec::new();
         if let Some(impl_type) = impl_type {
-            suffix.push(impl_type.to_string());
+            suffix.push(match trait_path {
+                Some(trait_path) => format!("<{impl_type} as {trait_path}>"),
+                None => impl_type.to_string(),
+            });
         }
         suffix.push(name.to_string());
         let id = FunctionId(self.functions.len());
@@ -665,7 +701,13 @@ impl GraphBuilder {
             file: file.to_path_buf(),
             span,
         });
-        if let Some(impl_type) = impl_type {
+        if let (Some(impl_type), Some(_)) = (impl_type, trait_path) {
+            self.modules[module]
+                .trait_impl_types
+                .entry((impl_type.to_string(), name.to_string()))
+                .or_default()
+                .push(id);
+        } else if let Some(impl_type) = impl_type {
             self.modules[module]
                 .impl_types
                 .entry(impl_type.to_string())
@@ -688,12 +730,16 @@ impl GraphBuilder {
         caller: FunctionId,
         module: usize,
         impl_type: Option<String>,
+        generic_parameters: BTreeSet<String>,
         block: &syn::Block,
+        type_environment: &TypeEnvironment,
     ) {
         let mut collector = CallCollector {
             caller,
             module,
             impl_type,
+            generic_parameters,
+            type_environment,
             calls: Vec::new(),
         };
         collector.visit_block(block);
@@ -747,7 +793,13 @@ impl GraphBuilder {
         let candidates: Vec<bool> = self
             .calls
             .iter()
-            .map(|call| self.is_local_candidate(call.module, &call.path))
+            .map(|call| {
+                if call.method_name.is_some() {
+                    false
+                } else {
+                    self.is_local_candidate(call.module, &call.path)
+                }
+            })
             .collect();
         let mut edges = Vec::new();
         let mut truncated = false;
@@ -757,7 +809,19 @@ impl GraphBuilder {
                 truncated = true;
                 break;
             }
-            let (resolution, reexport_hops) = if call.qself {
+            let (resolution, reexport_hops) = if let Some(method_name) = &call.method_name {
+                match &call.receiver_type {
+                    Some(receiver_type) => {
+                        let resolved =
+                            resolver.resolve_method(call.module, receiver_type, method_name);
+                        (resolved.to_call_resolution(), resolved.hops)
+                    }
+                    None => (
+                        CallResolution::Unresolved(UnresolvedReason::DynamicDispatch),
+                        0,
+                    ),
+                }
+            } else if call.qself {
                 (
                     CallResolution::Unresolved(UnresolvedReason::UnsupportedPath),
                     0,
@@ -895,7 +959,9 @@ fn record_reexport_issue(
                 return;
             }
         }
-        UnresolvedReason::External | UnresolvedReason::UnsupportedPath => return,
+        UnresolvedReason::External
+        | UnresolvedReason::UnsupportedPath
+        | UnresolvedReason::DynamicDispatch => return,
     };
     issues.push(CallGraphIssue {
         kind,
@@ -1039,14 +1105,16 @@ impl CollectedUse {
     }
 }
 
-struct CallCollector {
+struct CallCollector<'a> {
     caller: FunctionId,
     module: usize,
     impl_type: Option<String>,
+    generic_parameters: BTreeSet<String>,
+    type_environment: &'a TypeEnvironment,
     calls: Vec<RawCall>,
 }
 
-impl<'ast> Visit<'ast> for CallCollector {
+impl<'ast> Visit<'ast> for CallCollector<'_> {
     fn visit_item(&mut self, _node: &'ast syn::Item) {}
 
     fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
@@ -1070,11 +1138,128 @@ impl<'ast> Visit<'ast> for CallCollector {
                     call_path: truncate(&call_path, MAX_CALL_PATH_LEN),
                     span: span_from(node),
                     qself: path.qself.is_some(),
+                    method_name: None,
+                    receiver_type: None,
                 });
             }
         }
         visit::visit_expr_call(self, node);
     }
+
+    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+        let method_name = node.method.to_string();
+        let receiver_type = receiver_type(
+            &node.receiver,
+            self.type_environment,
+            self.impl_type.as_deref(),
+            &self.generic_parameters,
+        );
+        let receiver = node
+            .receiver
+            .to_token_stream()
+            .to_string()
+            .split_whitespace()
+            .collect::<String>();
+        self.calls.push(RawCall {
+            caller: self.caller,
+            module: self.module,
+            impl_type: self.impl_type.clone(),
+            path: vec![method_name.clone()],
+            call_path: truncate(&format!("{receiver}.{method_name}"), MAX_CALL_PATH_LEN),
+            span: span_from(node),
+            qself: false,
+            method_name: Some(method_name),
+            receiver_type,
+        });
+        visit::visit_expr_method_call(self, node);
+    }
+}
+
+fn receiver_type(
+    receiver: &syn::Expr,
+    type_environment: &TypeEnvironment,
+    impl_type: Option<&str>,
+    generic_parameters: &BTreeSet<String>,
+) -> Option<String> {
+    match receiver {
+        syn::Expr::Path(path) if path.qself.is_none() && path.path.segments.len() == 1 => {
+            let name = path.path.segments.first()?.ident.to_string();
+            if matches!(name.as_str(), "self" | "Self") {
+                return impl_type
+                    .and_then(|type_name| concrete_type_name(type_name, generic_parameters));
+            }
+            let start = receiver.span().start();
+            match type_environment.lookup_at(&name, start.line, start.column + 1) {
+                TypeInfo::Known(type_name) => concrete_type_name(&type_name, generic_parameters),
+                TypeInfo::Unknown => None,
+            }
+        }
+        syn::Expr::Reference(reference) => receiver_type(
+            &reference.expr,
+            type_environment,
+            impl_type,
+            generic_parameters,
+        ),
+        syn::Expr::Paren(paren) => {
+            receiver_type(&paren.expr, type_environment, impl_type, generic_parameters)
+        }
+        syn::Expr::Group(group) => {
+            receiver_type(&group.expr, type_environment, impl_type, generic_parameters)
+        }
+        _ => None,
+    }
+}
+
+fn type_parameter_names(generics: &syn::Generics) -> BTreeSet<String> {
+    generics
+        .params
+        .iter()
+        .filter_map(|parameter| match parameter {
+            syn::GenericParam::Type(type_parameter) => Some(type_parameter.ident.to_string()),
+            syn::GenericParam::Lifetime(_) | syn::GenericParam::Const(_) => None,
+        })
+        .collect()
+}
+
+fn concrete_type_name(type_name: &str, generic_parameters: &BTreeSet<String>) -> Option<String> {
+    fn path_type(ty: &syn::Type, generic_parameters: &BTreeSet<String>) -> Option<String> {
+        match ty {
+            syn::Type::Path(path) if path.qself.is_none() => {
+                if path
+                    .path
+                    .segments
+                    .iter()
+                    .any(|segment| !matches!(segment.arguments, syn::PathArguments::None))
+                {
+                    return None;
+                }
+                if path.path.segments.len() == 1 {
+                    let name = path.path.segments.first()?.ident.to_string();
+                    if generic_parameters.contains(&name) {
+                        return None;
+                    }
+                    let mut characters = name.chars();
+                    if matches!(characters.next(), Some(first) if first.is_ascii_uppercase())
+                        && characters.all(|character| character.is_ascii_digit())
+                    {
+                        return None;
+                    }
+                }
+                Some(
+                    path.to_token_stream()
+                        .to_string()
+                        .split_whitespace()
+                        .collect(),
+                )
+            }
+            syn::Type::Reference(reference) => path_type(&reference.elem, generic_parameters),
+            syn::Type::Paren(paren) => path_type(&paren.elem, generic_parameters),
+            syn::Type::Group(group) => path_type(&group.elem, generic_parameters),
+            _ => None,
+        }
+    }
+
+    path_type(&syn::parse_str(type_name).ok()?, generic_parameters)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -1151,6 +1336,65 @@ impl<'a> Resolver<'a> {
         impl_type: Option<&str>,
     ) -> ResolvedQuery {
         self.resolve_any(scope, segments, impl_type, 0)
+    }
+
+    fn resolve_method(
+        &self,
+        scope: usize,
+        receiver_type: &str,
+        method_name: &str,
+    ) -> ResolvedQuery {
+        let root = self.modules[scope].root;
+        let mut exact_inherent = BTreeSet::new();
+        let mut exact_trait = BTreeSet::new();
+        let mut fallback_inherent = BTreeSet::new();
+        let mut fallback_trait = BTreeSet::new();
+        let receiver_base = receiver_type.rsplit("::").next().unwrap_or(receiver_type);
+
+        for module in self.modules.iter().filter(|module| module.root == root) {
+            for (type_name, methods) in &module.impl_types {
+                if let Some(ids) = methods.get(method_name) {
+                    if type_name == receiver_type {
+                        exact_inherent.extend(ids.iter().copied());
+                    } else if type_name.rsplit("::").next() == Some(receiver_base) {
+                        fallback_inherent.extend(ids.iter().copied());
+                    }
+                }
+            }
+            for ((type_name, name), ids) in &module.trait_impl_types {
+                if name != method_name {
+                    continue;
+                }
+                if type_name == receiver_type {
+                    exact_trait.extend(ids.iter().copied());
+                } else if type_name.rsplit("::").next() == Some(receiver_base) {
+                    fallback_trait.extend(ids.iter().copied());
+                }
+            }
+        }
+
+        let inherent = if exact_inherent.is_empty() {
+            fallback_inherent
+        } else {
+            exact_inherent
+        };
+        if !inherent.is_empty() {
+            return resolved_functions(inherent.into_iter().collect(), 0);
+        }
+
+        let trait_methods = if exact_trait.is_empty() {
+            fallback_trait
+        } else {
+            exact_trait
+        };
+        if trait_methods.is_empty() {
+            ResolvedQuery::new(
+                LookupOutcome::Unresolved(UnresolvedReason::MissingDefinition),
+                0,
+            )
+        } else {
+            resolved_functions(trait_methods.into_iter().collect(), 0)
+        }
     }
 
     fn resolve_any(
@@ -1457,7 +1701,6 @@ fn is_external_root(name: &str) -> bool {
 }
 
 fn render_type_name(ty: &syn::Type) -> String {
-    use quote::ToTokens;
     let rendered = ty.to_token_stream().to_string();
     rendered.split_whitespace().collect::<Vec<_>>().join("")
 }

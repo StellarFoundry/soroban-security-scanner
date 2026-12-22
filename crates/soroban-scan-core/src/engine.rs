@@ -1157,6 +1157,44 @@ pub fn scan_with_hooks(
             ));
         }
         diagnostics.extend(type_diagnostics);
+
+        let mut contract_type_diagnostics = Vec::new();
+        for source in &loaded.sources {
+            let relative = ctx.relative_path(&source.path);
+            contract_type_diagnostics.extend(
+                crate::analysis::types::unsupported_contract_type_diagnostics(source, &relative),
+            );
+        }
+        contract_type_diagnostics.sort_by(|a, b| {
+            (
+                a.path
+                    .as_ref()
+                    .map(|path| path.to_string_lossy().replace('\\', "/")),
+                a.line.unwrap_or(0),
+                a.column.unwrap_or(0),
+                a.message.as_str(),
+            )
+                .cmp(&(
+                    b.path
+                        .as_ref()
+                        .map(|path| path.to_string_lossy().replace('\\', "/")),
+                    b.line.unwrap_or(0),
+                    b.column.unwrap_or(0),
+                    b.message.as_str(),
+                ))
+        });
+        if contract_type_diagnostics.len() > crate::analysis::types::MAX_CONTRACT_TYPE_DIAGNOSTICS {
+            let omitted = contract_type_diagnostics.len()
+                - crate::analysis::types::MAX_CONTRACT_TYPE_DIAGNOSTICS;
+            contract_type_diagnostics
+                .truncate(crate::analysis::types::MAX_CONTRACT_TYPE_DIAGNOSTICS);
+            contract_type_diagnostics.push(Diagnostic::info(
+                DiagnosticCode::UnsupportedContractTypeShape,
+                format!("{omitted} additional unsupported contract type diagnostic(s) omitted"),
+                None,
+            ));
+        }
+        diagnostics.extend(contract_type_diagnostics);
     }
 
     if analysis_mode == AnalysisMode::Soroban {
