@@ -1,0 +1,5 @@
+license = "Apache-2.0"
+source_url = "https://github.com/stellar/soroban-examples/blob/2c482d3eafba836731fcde04569bf07aeac0aeaa/liquidity_pool/src/lib.rs"
+expected_findings = "expected.toml"
+upstream_commit = "2c482d3eafba836731fcde04569bf07aeac0aeaa"
+upstream_path = "liquidity_pool/src/lib.rs"

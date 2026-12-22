@@ -1,0 +1,12 @@
+# Expected findings manifest for the single offer example contract.
+#
+# Status: unverified
+#
+# The scanner was not executed against this entry when it was added, and the
+# fixture corpus does not record guessed findings. Per docs/corpus-provenance.md,
+# ambiguity is recorded rather than fabricated. To promote this entry to
+# `status = "verified"`, run the scanner, review every finding, and populate
+# `[[findings]]` with the verified rule id, severity, count, and confidence.
+schema_version = 1
+status = "unverified"
+findings = []

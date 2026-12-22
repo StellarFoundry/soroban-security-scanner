@@ -110,6 +110,23 @@ The manifest lists the findings the scanner is expected to report for the
 entry. Record only what is verified; if the outcome is uncertain, state that in
 the manifest rather than inventing findings.
 
+Example `expected.toml`:
+
+```toml
+schema_version = 1
+status = "verified"          # or "unverified"
+# findings = []             # required for unverified entries: record, don't guess
+[[findings]]
+rule_id = "SS-001"
+count = 1
+severity = "high"
+confidence = "medium"        # optional
+```
+
+`status = "unverified"` entries must keep `findings = []`; the scan test in
+`crates/soroban-scan-core/tests/third_party_corpus.rs` enforces this and only
+asserts exact scan output for `status = "verified"` entries.
+
 ## Enforcement
 
 `cargo test` (and therefore CI) runs
