@@ -32,6 +32,9 @@ const MAX_SIGNATURE_FILE_SIZE: usize = 16 * 1024;
 /// Supported signature algorithms.
 pub const ALGORITHM_ED25519: &str = "ed25519";
 
+/// Supported detached signature format version.
+pub const SIGNATURE_VERSION: u32 = 1;
+
 /// Lifecycle status of a trusted public key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -101,9 +104,13 @@ impl TrustedKey {
 
 /// A detached signature for a rule pack payload.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DetachedSignature {
     /// Signature format version.
-    #[serde(default = "default_signature_version")]
+    #[serde(
+        default = "default_signature_version",
+        deserialize_with = "deserialize_signature_version"
+    )]
     pub version: u32,
     /// Signature algorithm (e.g. "ed25519").
     pub algorithm: String,
@@ -114,14 +121,27 @@ pub struct DetachedSignature {
 }
 
 fn default_signature_version() -> u32 {
-    1
+    SIGNATURE_VERSION
+}
+
+fn deserialize_signature_version<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let version = u32::deserialize(deserializer)?;
+    if version != SIGNATURE_VERSION {
+        return Err(serde::de::Error::custom(format!(
+            "unsupported signature version: {version} (expected {SIGNATURE_VERSION})"
+        )));
+    }
+    Ok(version)
 }
 
 impl DetachedSignature {
     /// Creates a new detached signature structure.
     pub fn new(key_id: impl Into<String>, signature_hex: impl Into<String>) -> Self {
         Self {
-            version: 1,
+            version: SIGNATURE_VERSION,
             algorithm: ALGORITHM_ED25519.to_string(),
             key_id: key_id.into(),
             signature: signature_hex.into(),
@@ -249,6 +269,9 @@ pub enum PackVerificationError {
     #[error("unsupported signature algorithm: '{0}' (expected 'ed25519')")]
     UnsupportedAlgorithm(String),
 
+    #[error("unsupported signature version: {0} (expected {SIGNATURE_VERSION})")]
+    UnsupportedSignatureVersion(u32),
+
     #[error("signing key '{0}' is not trusted in keyring")]
     UnknownKey(String),
 
@@ -305,6 +328,12 @@ impl PackVerifier {
                 VerificationPolicy::AllowUnsigned => Ok(VerificationResult::UnsignedAllowed),
             };
         };
+
+        if sig.version != SIGNATURE_VERSION {
+            return Err(PackVerificationError::UnsupportedSignatureVersion(
+                sig.version,
+            ));
+        }
 
         if !sig.algorithm.eq_ignore_ascii_case(ALGORITHM_ED25519) {
             return Err(PackVerificationError::UnsupportedAlgorithm(
@@ -630,5 +659,46 @@ mod tests {
                 "rsa4096".to_string()
             ))
         );
+    }
+
+    #[test]
+    fn unsupported_signature_versions_are_rejected() {
+        for version in [0, 2] {
+            let (sk, key_id, pub_hex) = test_keypair(9);
+            let mut keyring = KeyRing::new();
+            keyring.add_key(TrustedKey::new(&key_id, &pub_hex));
+
+            let payload = b"pack content";
+            let mut sig = PackSigner::sign(&key_id, &sk, payload);
+            sig.version = version;
+
+            let result = PackVerifier::verify(
+                payload,
+                Some(&sig),
+                &keyring,
+                VerificationPolicy::EnforceSigned,
+            );
+            assert_eq!(
+                result,
+                Err(PackVerificationError::UnsupportedSignatureVersion(version))
+            );
+        }
+    }
+
+    #[test]
+    fn toml_parsing_rejects_invalid_versions_and_unknown_fields() {
+        let (sk, key_id, _pub_hex) = test_keypair(10);
+        let payload = b"pack content";
+        let sig = PackSigner::sign(&key_id, &sk, payload);
+        let valid_toml = sig.to_toml().expect("signature serializes");
+
+        let version_zero = valid_toml.replace("version = 1", "version = 0");
+        assert!(DetachedSignature::from_toml(&version_zero).is_err());
+
+        let version_two = valid_toml.replace("version = 1", "version = 2");
+        assert!(DetachedSignature::from_toml(&version_two).is_err());
+
+        let unknown_field = format!("{valid_toml}extra = true\n");
+        assert!(DetachedSignature::from_toml(&unknown_field).is_err());
     }
 }
