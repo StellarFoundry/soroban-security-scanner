@@ -128,14 +128,7 @@ pub fn load_files_with_options(
 
     let root_manifest = root.join("Cargo.toml");
     if root_manifest.is_file() {
-        match manifest::load_manifest(&root_manifest) {
-            Ok(manifest) => manifests.push(manifest),
-            Err(err) => diagnostics.push(Diagnostic::warning(
-                DiagnosticCode::ManifestUnreadable,
-                format!("skipping unreadable manifest: {err}"),
-                Some(root_manifest),
-            )),
-        }
+        manifests.push(manifest::load_manifest(&root_manifest)?);
     }
 
     manifest::resolve_workspace_dependencies(&mut manifests);
@@ -192,7 +185,7 @@ pub fn load_files_with_options(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::ProjectKind;
+    use crate::model::{DiagnosticCode, ProjectKind};
     use std::path::PathBuf;
 
     fn tmpdir(name: &str) -> PathBuf {
@@ -322,6 +315,15 @@ mod tests {
         let root = tmpdir("badroot");
         write(&root.join("Cargo.toml"), "not = = toml");
         assert!(load_project(&root, &DiscoveryOptions::default()).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn invalid_root_manifest_is_error_for_load_files() {
+        let root = tmpdir("badroot-files");
+        write(&root.join("Cargo.toml"), "not = = toml");
+        let files = vec![root.join("src/lib.rs")];
+        assert!(load_files(&root, &files).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 
