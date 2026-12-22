@@ -347,6 +347,8 @@ pub struct ConstSummary {
 pub struct ParsedSource {
     /// File path.
     pub path: PathBuf,
+    /// Crate root directory this source was associated with.
+    pub crate_root: PathBuf,
     /// Logical module path (best effort).
     pub module_path: String,
     /// Parsed syntax tree, if parsing succeeded.
@@ -1562,6 +1564,7 @@ pub fn parse_source_with_options(
     if max_delimiter_depth(content) > MAX_NESTING_DEPTH {
         return ParsedSource {
             path: path.to_path_buf(),
+            crate_root: crate_root.to_path_buf(),
             module_path,
             syntax: None,
             parse_error: Some(format!(
@@ -1606,6 +1609,7 @@ pub fn parse_source_with_options(
             let imports = crate::imports::ImportMap::from_file(&file);
             ParsedSource {
                 path: path.to_path_buf(),
+                crate_root: crate_root.to_path_buf(),
                 module_path,
                 syntax: Some(file),
                 parse_error: None,
@@ -1623,6 +1627,7 @@ pub fn parse_source_with_options(
         }
         Err(err) => ParsedSource {
             path: path.to_path_buf(),
+            crate_root: crate_root.to_path_buf(),
             module_path,
             syntax: None,
             parse_error: Some(err.to_string()),

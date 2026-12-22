@@ -54,6 +54,19 @@ These are **presence and absence facts about syntax**, not statements about
 runtime behavior. They are reproducible: the same source and configuration
 produce the same findings in the same order.
 
+### Crate-local call graph
+
+`AnalysisContext::call_graph()` exposes a deterministic, cached call graph for
+functions defined in the parsed sources of the same crate. Calls are resolved
+through module paths and `use` imports (including re-exports) with call-site
+spans; resolved edges point at the original definition, and edges that cross
+files between modules of the crate are available through
+`CallGraph::cross_file_edges()`. Resolution is best-effort and never guesses:
+ambiguous and unresolved edges are kept in the graph with an explicit outcome,
+and unresolved crate-local candidate edges produce bounded `CALL-001`
+diagnostics. See [Call graph](call-graph.md). Existing same-file helper
+summaries used by detectors remain file-scoped for now.
+
 ### Type environment
 
 Rules can query an immutable type environment exposed by the analysis context.
