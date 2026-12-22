@@ -92,6 +92,47 @@ fn compatibility_checks_minimum_maximum_and_required_capabilities() {
 }
 
 #[test]
+fn compatibility_range_is_inclusive_and_rejects_malformed_versions() {
+    let caps = [PackCapability::RustSourceAnalysis];
+    let mut manifest = PackManifest::parse_str(sample_manifest_text()).unwrap();
+    manifest.pack.max_scanner_version = Some("0.2.9".to_string());
+
+    for accepted in ["0.2.0", "0.2.5", "0.2.9"] {
+        assert!(
+            manifest.check_compatibility(accepted, &caps).is_ok(),
+            "{accepted} must be inside the inclusive range"
+        );
+    }
+    let below = manifest.check_compatibility("0.1.9", &caps).unwrap_err();
+    assert!(
+        matches!(below, PackManifestError::Validation(ref message)
+            if message.contains("below required minimum 0.2.0")),
+        "got: {below:?}"
+    );
+    let above = manifest.check_compatibility("0.3.0", &caps).unwrap_err();
+    assert!(
+        matches!(above, PackManifestError::Validation(ref message)
+            if message.contains("exceeds supported maximum 0.2.9")),
+        "got: {above:?}"
+    );
+    let malformed = manifest.check_compatibility("0.2", &caps).unwrap_err();
+    assert!(
+        matches!(malformed, PackManifestError::Validation(ref message)
+            if message.contains("stable X.Y.Z")),
+        "got: {malformed:?}"
+    );
+
+    let bad_manifest = sample_manifest_text().replace(
+        "min_scanner_version = \"0.2.0\"",
+        "min_scanner_version = \"0.2.0\"\nmax_scanner_version = \"latest\"",
+    );
+    assert!(matches!(
+        PackManifest::parse_str(&bad_manifest),
+        Err(PackManifestError::Validation(message)) if message.contains("max_scanner_version")
+    ));
+}
+
+#[test]
 fn rejects_inverted_compatibility_ranges_and_duplicate_entries() {
     let mut manifest = PackManifest::parse_str(sample_manifest_text()).unwrap();
     manifest.pack.max_scanner_version = Some("0.1.9".to_string());

@@ -62,6 +62,9 @@ follow_symlinks = false
 # Minimum supported soroban-sdk version for SS-015
 minimum_soroban_sdk = "21.0.0"
 
+# Maximum call-graph summary propagation depth (clamped to the hard bound 16)
+call_graph_max_depth = 8
+
 # Read Cargo target configuration and filter target-scoped dependencies.
 # Disabled by default; never builds or executes the project.
 target_analysis = false
@@ -135,6 +138,7 @@ max_output_tokens = 1024
 | `include_cfg_test` | bool | `false` | Analyze items gated behind `#[cfg(test)]`. They are skipped by default. |
 | `follow_symlinks` | bool | `false` | Follow symlinks (off by default for safety). |
 | `minimum_soroban_sdk` | string | `21.0.0` | Minimum supported `soroban-sdk` version for SS-015. |
+| `call_graph_max_depth` | integer | `8` | Maximum call-graph summary propagation depth; clamped to the hard bound of 16. Truncation is reported in scan statistics. |
 | `target_analysis` | bool | `false` | Read Cargo target configuration and filter target-scoped dependencies. Only wasm32 is understood; unsupported targets are reported. Never builds or executes the project. |
 | `unsupported_syntax` | bool | `false` | Report bounded `SYNTAX-001` diagnostics for source files in other languages, aggregated by language. Only file extensions are checked; source text is never read. |
 | `suppressions` | array of tables | `[]` | Path- and rule-scoped suppressions (`path`, `rule`, optional `reason`). |

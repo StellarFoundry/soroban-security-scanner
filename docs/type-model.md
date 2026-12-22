@@ -1,17 +1,47 @@
 # Type model
 
-The scanner has no Rust type checker. It uses two small, syntactic type
+The scanner has no Rust type checker. It uses small, syntactic type
 facilities:
 
 - `analysis::types` checks the type names visible at a contract entry point and
   reports names it cannot resolve as `TYPE-001` diagnostics.
+- `analysis::type_env` records visible item, parameter, and local binding types,
+  including conservative local inference from initializers, with the origin of
+  each type (`TypeSource`). It is exposed on `AnalysisContext` through
+  `type_environment` and `binding_type`.
 - `rules::util` exposes the type facts the source makes visible, such as
   parameter types and the source type of a cast.
 
-Both are per-file, data-only, and deterministic. The scanner never compiles or
+All are per-file, data-only, and deterministic. The scanner never compiles or
 executes the project, does not follow another file, and never guesses a type.
 A name or source type it cannot see becomes unknown, and the diagnostic or rule
 declines to act on it.
+
+## Local binding inference
+
+`TypeEnvironment` records a binding as `Known` only when the source supplies
+the type or the initializer has one unambiguous syntactic type. Otherwise the
+entry is `Unknown` with `TypeSource::Unknown`. Inferred entries retain which
+rule produced them:
+
+| Initializer | Example | Inferred type | Source |
+| --- | --- | --- | --- |
+| Boolean, char, string, byte literals | `let flag = true;` | `bool` | `Literal` |
+| Suffixed numeric literal | `let n = 7u32;` | `u32` | `Literal` |
+| Unsuffixed integer/float literal | `let n = 7;` | `Unknown` | `Unknown` |
+| Struct literal | `let t = Token { amount: 1 };` | `Token` | `Constructor` |
+| Tuple struct / unit struct | `let p = Pair(1, 2);` | `Pair` | `Constructor` |
+| Associated `new` constructor | `let a = Address::new(..);` | `Address` | `Constructor` |
+| Local enum variant | `let m = Mode::Read;` | `Mode` | `Constructor` |
+| Local function return | `let r = make_receipt();` | `Receipt` | `FunctionReturn` |
+| Another visible binding | `let copy = n;` | `u32` | `Binding` |
+| Explicit annotation | `let n: u64 = value;` | `u64` | `Annotation` |
+| Ambiguous / external / conflicting | `let x = external();` | `Unknown` | `Unknown` |
+
+Ambiguity is recorded, never guessed: unsuffixed numeric literals, calls to
+unresolved helpers, conflicting local function definitions, external enum
+variants, generic wrappers, and unsupported expressions all stay `Unknown`.
+Inference never creates edges or findings by itself.
 
 ## What is modeled
 
