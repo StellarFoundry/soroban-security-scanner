@@ -216,6 +216,7 @@ impl Baseline {
                 MAX_BASELINE_BYTES
             )));
         }
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         if text.trim_start().starts_with('{') {
             Self::from_json(text)
         } else {
@@ -547,6 +548,20 @@ mod tests {
         assert_eq!(parsed_auto_json, baseline);
         let parsed_auto_toml = Baseline::from_text(&toml).unwrap();
         assert_eq!(parsed_auto_toml.with_normalized_format(), baseline);
+    }
+
+    #[test]
+    fn from_text_accepts_utf8_bom_json_and_toml() {
+        let findings = vec![finding("src/lib.rs", 10, "a")];
+        let baseline = Baseline::from_findings(&findings);
+        let json = format!("\u{feff}{}", baseline.to_json().unwrap());
+        let toml = format!("\u{feff}{}", baseline.to_toml().unwrap());
+
+        assert_eq!(Baseline::from_text(&json).unwrap(), baseline);
+        assert_eq!(
+            Baseline::from_text(&toml).unwrap().with_normalized_format(),
+            baseline
+        );
     }
 
     impl Baseline {

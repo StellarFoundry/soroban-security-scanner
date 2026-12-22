@@ -251,6 +251,9 @@ pub enum AiError {
     /// The configured provider request budget was exhausted.
     #[error("assistance request budget exhausted after {0} request(s)")]
     RequestBudgetExhausted(usize),
+    /// The provider circuit breaker is open.
+    #[error("assistance circuit breaker is open")]
+    CircuitBreakerOpen,
 }
 
 /// A bounded circuit breaker for provider calls.
@@ -394,13 +397,20 @@ impl CallPolicy {
     /// `operation` receives the 1-based attempt number. The final error is
     /// returned once the retry budget is spent; callers must fail closed. A
     /// success resets the circuit breaker; an exhausted retry budget records one
-    /// failure and may open it.
+    /// failure and may open it. Each attempt acquires a request slot first, and
+    /// budget exhaustion or an open breaker is converted into `E` before calling
+    /// the provider.
     pub fn run_with_retry<T, E, F>(&mut self, mut operation: F) -> Result<T, E>
     where
         F: FnMut(usize) -> Result<T, E>,
+        E: From<AiError>,
     {
         let mut attempt = 1;
         loop {
+            if self.breaker.is_open() {
+                return Err(AiError::CircuitBreakerOpen.into());
+            }
+            self.try_acquire().map_err(E::from)?;
             match operation(attempt) {
                 Ok(value) => {
                     self.record_success();
@@ -1180,15 +1190,79 @@ mod tests {
         };
         let mut policy = CallPolicy::from_config(&config);
         let attempts = std::sync::atomic::AtomicUsize::new(0);
-        let result: Result<&str, &str> = policy.run_with_retry(|attempt| {
+        let result: Result<&str, AiError> = policy.run_with_retry(|attempt| {
             attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if attempt < 3 {
-                Err("transient")
+                Err(AiError::InvalidResponse("transient".into()))
             } else {
                 Ok("done")
             }
         });
         assert_eq!(result, Ok("done"));
         assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn retries_consume_request_budget_before_each_attempt() {
+        let config = AiConfig {
+            max_requests: Some(2),
+            max_retries: 5,
+            backoff_ms: 0,
+            max_backoff_ms: 0,
+            ..AiConfig::default()
+        };
+        let mut policy = CallPolicy::from_config(&config);
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+
+        let result: Result<(), AiError> = policy.run_with_retry(|_| {
+            attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err(AiError::InvalidResponse("transient".into()))
+        });
+
+        assert_eq!(result, Err(AiError::RequestBudgetExhausted(2)));
+        assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(policy.used(), 2);
+    }
+
+    #[test]
+    fn retries_do_not_call_provider_when_request_budget_is_zero() {
+        let config = AiConfig {
+            max_requests: Some(0),
+            max_retries: 2,
+            backoff_ms: 0,
+            max_backoff_ms: 0,
+            ..AiConfig::default()
+        };
+        let mut policy = CallPolicy::from_config(&config);
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+
+        let result: Result<(), AiError> = policy.run_with_retry(|_| {
+            attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        });
+
+        assert_eq!(result, Err(AiError::RequestBudgetExhausted(0)));
+        assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(policy.used(), 0);
+    }
+
+    #[test]
+    fn retries_do_not_call_provider_when_circuit_breaker_is_open() {
+        let config = AiConfig {
+            failure_threshold: 1,
+            ..AiConfig::default()
+        };
+        let mut policy = CallPolicy::from_config(&config);
+        assert!(policy.record_failure());
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+
+        let result: Result<(), AiError> = policy.run_with_retry(|_| {
+            attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        });
+
+        assert_eq!(result, Err(AiError::CircuitBreakerOpen));
+        assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(policy.used(), 0);
     }
 }
