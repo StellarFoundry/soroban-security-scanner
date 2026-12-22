@@ -69,30 +69,52 @@ result is `Unknown`, never a guessed longer path.
 
 ## Documented sanitizers
 
+Sanitizers live in a bounded, data-only `SanitizerRegistry` (capped at
+`MAX_SANITIZERS`). Each `SanitizerDescriptor` records a name, a recognition
+pattern (`SanitizerPattern::Call`), the sink kinds it applies to, and the
+assumption the analysis makes about it. `SanitizerRegistry::builtin()` returns
+the default entries; `auth_subject_flows_with_registry`,
+`transfer_amount_flows_with_registry`, and
+`address_argument_flows_with_registry` accept a caller-supplied registry.
+
+Recognition is syntactic and explicit: only a call expression (method or
+free-function form) whose name is registered for that sink kind clears taint.
+Comments, string literals, `Address` type annotations, branch conditions on
+their own, and unknown helpers never suppress a flow. Unknown validation is
+reported like any other tainted path.
+
 An unconditionally assigned value passed through one of these names is treated
 as sanitized and is **not** reported as a flow.
 
-Authorization subjects (`AUTH_SANITIZERS`):
+Authorization subjects (`AUTH_SANITIZERS`) and privileged address arguments
+(`ADDRESS_SANITIZERS`) share the address-validation names:
 
-`validate_address`, `normalize_address`, `checked_address`,
-`verified_address`, `sanitize_address`.
+| Sanitizer | Assumption |
+| --- | --- |
+| `validate_address` | The helper rejects or canonicalizes malformed addresses and returns a trusted value. |
+| `normalize_address` | Canonicalization produces a validated address. |
+| `checked_address` | The helper checks address validity and signals failure via the return path. |
+| `verified_address` | The helper verifies the address before returning it. |
+| `sanitize_address` | The helper strips or normalizes untrusted address input. |
 
 Token amounts (`AMOUNT_SANITIZERS`):
 
-`checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_neg`,
-`try_from`, `try_into`, `clamp`, `min`, `max`, `validate_amount`,
-`checked_amount`, `verified_amount`.
-
-Privileged address arguments (`ADDRESS_SANITIZERS`) use the same documented
-address-validation names as `AUTH_SANITIZERS`: `validate_address`,
-`normalize_address`, `checked_address`, `verified_address`,
-`sanitize_address`. An `Address` type annotation alone is never treated as
-validation; only a documented helper name clears the flow.
+| Sanitizer | Assumption |
+| --- | --- |
+| `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_neg` | Checked arithmetic validates the result and failure is handled by the caller. |
+| `try_from`, `try_into` | The fallible conversion validates the value and failure is handled by the caller. |
+| `clamp` | The bound-checked result is safe to use as an amount. |
+| `min`, `max` | The clamping result is safe to use as an amount; these do not prove a lower or upper bound on their own. |
+| `validate_amount` | The helper rejects invalid amounts and returns a validated value. |
+| `checked_amount` | The helper performs checked amount validation. |
+| `verified_amount` | The helper verifies the amount before returning it. |
 
 The lists are explicit so a typo or an unrelated helper does not silently clear
 taint. Sanitizers are matched by method or free-function **name only**; there is
-no receiver-type or argument check. Extending a list is a security-relevant
-change and requires tests for the sanitized and unsanitized paths.
+no receiver-type or argument check, and each entry applies only to its
+registered sink kinds (for example, `validate_address` does not clear transfer
+amounts). Extending a registry or list is a security-relevant change and
+requires tests for the sanitized and unsanitized paths.
 
 ### Conditional sanitization
 

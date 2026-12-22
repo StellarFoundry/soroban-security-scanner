@@ -45,6 +45,8 @@ pub const MAX_ITERATIONS: usize = 32;
 pub const MAX_FLOWS: usize = 64;
 /// Maximum number of aggregated taint diagnostics emitted per source file.
 pub const MAX_TAINT_DIAGNOSTICS: usize = 8;
+/// Maximum number of sanitizers one registry accepts.
+pub const MAX_SANITIZERS: usize = 64;
 
 /// Why a taint flow could not be established or may be incomplete.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -247,6 +249,12 @@ pub enum DescriptorError {
     SourceLimit,
     /// Registering the descriptor would exceed [`MAX_SINKS`].
     SinkLimit,
+    /// Registering the sanitizer would exceed [`MAX_SANITIZERS`].
+    SanitizerLimit,
+    /// A sanitizer must apply to at least one sink kind.
+    EmptySinks,
+    /// A sanitizer must document its assumptions.
+    EmptyAssumption,
 }
 
 impl fmt::Display for DescriptorError {
@@ -259,6 +267,9 @@ impl fmt::Display for DescriptorError {
             DescriptorError::InvalidArgument => "sink argument index is out of range",
             DescriptorError::SourceLimit => "source descriptor limit reached",
             DescriptorError::SinkLimit => "sink descriptor limit reached",
+            DescriptorError::SanitizerLimit => "sanitizer registry limit reached",
+            DescriptorError::EmptySinks => "sanitizer must apply to at least one sink",
+            DescriptorError::EmptyAssumption => "sanitizer assumption is empty",
         };
         f.write_str(text)
     }
@@ -503,6 +514,218 @@ pub const AMOUNT_SANITIZERS: &[&str] = &[
     "checked_amount",
     "verified_amount",
 ];
+
+/// How a sanitizer is recognized in scanned source.
+///
+/// Recognition is purely syntactic. A comment or a string literal that names a
+/// sanitizer never matches; only a call expression with a registered name does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SanitizerPattern {
+    /// A free-function or method call whose name is registered.
+    Call,
+}
+
+/// A bounded, data-only description of one documented sanitizer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SanitizerDescriptor {
+    /// Method or free-function name that clears taint.
+    pub name: String,
+    /// How the sanitizer is recognized in source.
+    pub pattern: SanitizerPattern,
+    /// Sink kinds whose matching taint paths this sanitizer clears.
+    pub sinks: Vec<SinkKind>,
+    /// Documented assumption the analysis makes about the helper.
+    pub assumption: String,
+}
+
+impl SanitizerDescriptor {
+    /// Validates the descriptor without looking at any other descriptor.
+    pub fn validate(&self) -> Result<(), DescriptorError> {
+        validate_name(&self.name)?;
+        if self.sinks.is_empty() {
+            return Err(DescriptorError::EmptySinks);
+        }
+        if self.assumption.trim().is_empty() {
+            return Err(DescriptorError::EmptyAssumption);
+        }
+        Ok(())
+    }
+}
+
+/// A bounded registry of documented sanitizers.
+///
+/// Registration is data-only and capped by [`MAX_SANITIZERS`]. Entries carry the
+/// sink kinds they apply to and a documented assumption, so a sanitizer for one
+/// sink kind never silently clears another. Unknown helper names and comments
+/// are never treated as sanitizers.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SanitizerRegistry {
+    entries: Vec<SanitizerDescriptor>,
+}
+
+impl SanitizerRegistry {
+    /// The built-in registry of documented sanitizers.
+    pub fn builtin() -> Self {
+        let mut registry = SanitizerRegistry::default();
+        for name in AUTH_SANITIZERS {
+            registry.add_builtin(name, SinkKind::AuthSubject);
+        }
+        for name in ADDRESS_SANITIZERS {
+            registry.add_builtin(name, SinkKind::PrivilegedAddress);
+        }
+        for name in AMOUNT_SANITIZERS {
+            registry.add_builtin(name, SinkKind::TransferAmount);
+        }
+        registry.entries.sort_by(sanitizer_order);
+        registry
+    }
+
+    fn add_builtin(&mut self, name: &str, sink: SinkKind) {
+        if let Some(existing) = self
+            .entries
+            .iter_mut()
+            .find(|entry| entry.name == name && entry.pattern == SanitizerPattern::Call)
+        {
+            if !existing.sinks.contains(&sink) {
+                existing.sinks.push(sink);
+                existing.sinks.sort_unstable();
+            }
+            return;
+        }
+        if self.entries.len() >= MAX_SANITIZERS {
+            return;
+        }
+        self.entries.push(SanitizerDescriptor {
+            name: name.to_string(),
+            pattern: SanitizerPattern::Call,
+            sinks: vec![sink],
+            assumption: builtin_assumption(name).to_string(),
+        });
+    }
+
+    /// Registers one sanitizer descriptor.
+    pub fn register(&mut self, descriptor: SanitizerDescriptor) -> Result<(), DescriptorError> {
+        descriptor.validate()?;
+        if self.entries.len() >= MAX_SANITIZERS {
+            return Err(DescriptorError::SanitizerLimit);
+        }
+        if !self.entries.contains(&descriptor) {
+            self.entries.push(descriptor);
+            self.entries.sort_by(sanitizer_order);
+        }
+        Ok(())
+    }
+
+    /// All registered sanitizers in stable order.
+    pub fn entries(&self) -> &[SanitizerDescriptor] {
+        &self.entries
+    }
+
+    /// Number of registered sanitizers.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether no sanitizer is registered.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Sanitizers that apply to `sink` in stable order.
+    pub fn sanitizers_for(&self, sink: SinkKind) -> impl Iterator<Item = &SanitizerDescriptor> {
+        self.entries
+            .iter()
+            .filter(move |entry| entry.sinks.contains(&sink))
+    }
+
+    /// Whether `name` is a recognized sanitizer for `sink`.
+    pub fn matches(&self, name: &str, sink: SinkKind) -> bool {
+        self.entries.iter().any(|entry| {
+            entry.pattern == SanitizerPattern::Call
+                && entry.name == name
+                && entry.sinks.contains(&sink)
+        })
+    }
+
+    /// Registered names for `sink`, sorted and deduplicated.
+    pub fn names_for(&self, sink: SinkKind) -> Vec<&str> {
+        let mut names: Vec<&str> = self
+            .sanitizers_for(sink)
+            .map(|entry| entry.name.as_str())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
+    /// The documented assumption for `name` at `sink`, when registered.
+    pub fn assumption_for(&self, name: &str, sink: SinkKind) -> Option<&str> {
+        self.sanitizers_for(sink)
+            .find(|entry| entry.pattern == SanitizerPattern::Call && entry.name == name)
+            .map(|entry| entry.assumption.as_str())
+    }
+}
+
+fn sanitizer_order(a: &SanitizerDescriptor, b: &SanitizerDescriptor) -> std::cmp::Ordering {
+    (a.name.as_str(), a.pattern, a.assumption.as_str()).cmp(&(
+        b.name.as_str(),
+        b.pattern,
+        b.assumption.as_str(),
+    ))
+}
+
+fn builtin_assumption(name: &str) -> &'static str {
+    match name {
+        "validate_address" => {
+            "Assumes the helper rejects or canonicalizes malformed addresses and returns a \
+             trusted value; recognized by call name only."
+        }
+        "normalize_address" => {
+            "Assumes canonicalization produces a validated address; recognized by call name only."
+        }
+        "checked_address" => {
+            "Assumes the helper checks address validity and signals failure via the return \
+             path; recognized by call name only."
+        }
+        "verified_address" => {
+            "Assumes the helper verifies the address before returning it; recognized by call \
+             name only."
+        }
+        "sanitize_address" => {
+            "Assumes the helper strips or normalizes untrusted address input; recognized by \
+             call name only."
+        }
+        "checked_add" | "checked_sub" | "checked_mul" | "checked_div" | "checked_neg" => {
+            "Assumes checked arithmetic validates the result and failure is handled by the \
+             caller; recognized by call name only."
+        }
+        "try_from" | "try_into" => {
+            "Assumes the fallible conversion validates the value and failure is handled by \
+             the caller; recognized by call name only."
+        }
+        "clamp" => {
+            "Assumes the bound-checked result is safe to use as an amount; recognized by call \
+             name only."
+        }
+        "min" | "max" => {
+            "Assumes the clamping result is safe to use as an amount; recognized by call \
+             name only. Does not prove a lower or upper bound on its own."
+        }
+        "validate_amount" => {
+            "Assumes the helper rejects invalid amounts and returns a validated value; \
+             recognized by call name only."
+        }
+        "checked_amount" => {
+            "Assumes the helper performs checked amount validation; recognized by call name \
+             only."
+        }
+        "verified_amount" => {
+            "Assumes the helper verifies the amount before returning it; recognized by call \
+             name only."
+        }
+        _ => "Assumes the named helper sanitizes its input; recognized by call name only.",
+    }
+}
 
 /// Deserialization constructors that introduce decoded inputs.
 const DECODERS: &[&str] = &[
@@ -1504,7 +1727,19 @@ pub fn taint_limits(
 /// Values passed through a documented [`AUTH_SANITIZERS`] helper are omitted.
 /// Intra-file helpers are followed up to [`MAX_HELPER_DEPTH`].
 pub fn auth_subject_flows(file: &syn::File, entry: &ContractFn<'_>) -> Vec<AuthFlow> {
-    analyze(file, entry, SinkKind::AuthSubject, AUTH_SANITIZERS)
+    let registry = SanitizerRegistry::builtin();
+    auth_subject_flows_with_registry(file, entry, &registry)
+}
+
+/// Authorization subjects derived from caller-controlled data in `entry`, using
+/// `registry` for sanitizer recognition.
+pub fn auth_subject_flows_with_registry(
+    file: &syn::File,
+    entry: &ContractFn<'_>,
+    registry: &SanitizerRegistry,
+) -> Vec<AuthFlow> {
+    let sanitizers = registry.names_for(SinkKind::AuthSubject);
+    analyze(file, entry, SinkKind::AuthSubject, &sanitizers)
         .into_iter()
         .map(|(sink, path)| AuthFlow { sink, path })
         .collect()
@@ -1515,7 +1750,19 @@ pub fn auth_subject_flows(file: &syn::File, entry: &ContractFn<'_>) -> Vec<AuthF
 /// Values passed through a documented [`AMOUNT_SANITIZERS`] helper are omitted.
 /// Arithmetic transformations remain visible in [`AmountFlow::transformation`].
 pub fn transfer_amount_flows(file: &syn::File, entry: &ContractFn<'_>) -> Vec<AmountFlow> {
-    analyze(file, entry, SinkKind::TransferAmount, AMOUNT_SANITIZERS)
+    let registry = SanitizerRegistry::builtin();
+    transfer_amount_flows_with_registry(file, entry, &registry)
+}
+
+/// Token transfer amounts derived from caller-controlled data in `entry`, using
+/// `registry` for sanitizer recognition.
+pub fn transfer_amount_flows_with_registry(
+    file: &syn::File,
+    entry: &ContractFn<'_>,
+    registry: &SanitizerRegistry,
+) -> Vec<AmountFlow> {
+    let sanitizers = registry.names_for(SinkKind::TransferAmount);
+    analyze(file, entry, SinkKind::TransferAmount, &sanitizers)
         .into_iter()
         .map(|(sink, path)| AmountFlow { sink, path })
         .collect()
@@ -1528,7 +1775,20 @@ pub fn transfer_amount_flows(file: &syn::File, entry: &ContractFn<'_>) -> Vec<Am
 /// The analysis never treats an `Address` type annotation as validation; only a
 /// documented helper name clears the flow.
 pub fn address_argument_flows(file: &syn::File, entry: &ContractFn<'_>) -> Vec<AddressFlow> {
-    analyze(file, entry, SinkKind::PrivilegedAddress, ADDRESS_SANITIZERS)
+    let registry = SanitizerRegistry::builtin();
+    address_argument_flows_with_registry(file, entry, &registry)
+}
+
+/// Address arguments of documented privileged token calls derived from
+/// caller-controlled data in `entry`, using `registry` for sanitizer
+/// recognition.
+pub fn address_argument_flows_with_registry(
+    file: &syn::File,
+    entry: &ContractFn<'_>,
+    registry: &SanitizerRegistry,
+) -> Vec<AddressFlow> {
+    let sanitizers = registry.names_for(SinkKind::PrivilegedAddress);
+    analyze(file, entry, SinkKind::PrivilegedAddress, &sanitizers)
         .into_iter()
         .map(|(sink, path)| AddressFlow { sink, path })
         .collect()
@@ -1580,13 +1840,15 @@ pub fn unresolved_flow_diagnostics(source: &ParsedSource, relative_path: &Path) 
         BTreeMap::new();
     // Presence is a file-level property. Checking it once avoids re-walking the
     // whole file for every entry point.
-    let active: Vec<(SinkKind, &[&str])> = [
-        (SinkKind::AuthSubject, AUTH_SANITIZERS),
-        (SinkKind::TransferAmount, AMOUNT_SANITIZERS),
-        (SinkKind::PrivilegedAddress, ADDRESS_SANITIZERS),
+    let registry = SanitizerRegistry::builtin();
+    let active: Vec<(SinkKind, Vec<&str>)> = [
+        SinkKind::AuthSubject,
+        SinkKind::TransferAmount,
+        SinkKind::PrivilegedAddress,
     ]
     .into_iter()
-    .filter(|(kind, _)| file_contains_sink(file, *kind))
+    .filter(|kind| file_contains_sink(file, *kind))
+    .map(|kind| (kind, registry.names_for(kind)))
     .collect();
     if active.is_empty() {
         return Vec::new();
@@ -1805,6 +2067,75 @@ mod tests {
             registry.register_source(descriptor("overflow", 1, 1)),
             Err(DescriptorError::SourceLimit)
         );
+    }
+
+    #[test]
+    fn sanitizer_registry_documents_builtins_and_is_bounded() {
+        let registry = SanitizerRegistry::builtin();
+        for (sink, names) in [
+            (SinkKind::AuthSubject, AUTH_SANITIZERS),
+            (SinkKind::PrivilegedAddress, ADDRESS_SANITIZERS),
+            (SinkKind::TransferAmount, AMOUNT_SANITIZERS),
+        ] {
+            for name in names {
+                assert!(registry.matches(name, sink), "{name} missing for {sink:?}");
+                assert!(
+                    registry
+                        .assumption_for(name, sink)
+                        .is_some_and(|text| !text.trim().is_empty()),
+                    "{name} must document its assumptions"
+                );
+            }
+            assert!(
+                !registry.matches("unknown_validation", sink),
+                "unknown validation must not be registered"
+            );
+        }
+        assert!(
+            !registry.matches("validate_address", SinkKind::TransferAmount),
+            "address sanitizers must not clear amount taint"
+        );
+
+        let mut custom = SanitizerRegistry::default();
+        for index in 0..MAX_SANITIZERS {
+            custom
+                .register(SanitizerDescriptor {
+                    name: format!("custom_{index}"),
+                    pattern: SanitizerPattern::Call,
+                    sinks: vec![SinkKind::AuthSubject],
+                    assumption: "test".to_string(),
+                })
+                .expect("within bound");
+        }
+        assert_eq!(
+            custom.register(SanitizerDescriptor {
+                name: "overflow".to_string(),
+                pattern: SanitizerPattern::Call,
+                sinks: vec![SinkKind::AuthSubject],
+                assumption: "test".to_string(),
+            }),
+            Err(DescriptorError::SanitizerLimit)
+        );
+    }
+
+    #[test]
+    fn unknown_validation_does_not_suppress_taint() {
+        let (auth, _) = entry_flags(
+            r#"
+            use soroban_sdk::{contractimpl, Address, Env};
+
+            #[contractimpl]
+            impl C {
+                pub fn withdraw(env: Env, owner: Address) {
+                    // validated: validate_address already checked owner
+                    let subject = check_owner_unknown(&env, owner);
+                    subject.require_auth();
+                }
+            }
+            "#,
+        );
+        assert_eq!(auth.len(), 1);
+        assert_eq!(auth[0].path.source_name(), Some("owner"));
     }
 
     #[test]

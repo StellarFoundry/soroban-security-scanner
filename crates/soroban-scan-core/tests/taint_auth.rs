@@ -79,6 +79,18 @@ fn every_documented_auth_sanitizer_clears_taint() {
 }
 
 #[test]
+fn unknown_validation_and_comments_do_not_clear_taint() {
+    let file = fixture("auth_unknown_validation.rs");
+    let flows = auth_subject_flows(&file, &entry(&file, "withdraw"));
+    assert_eq!(
+        flows.len(),
+        1,
+        "only a recognized sanitizer call clears taint"
+    );
+    assert_eq!(flows[0].path.source_name(), Some("owner"));
+}
+
+#[test]
 fn conditionally_sanitized_auth_flow_is_not_silently_cleared() {
     let file = fixture("auth_conditional_sanitized.rs");
     let flows = auth_subject_flows(&file, &entry(&file, "withdraw"));
