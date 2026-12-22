@@ -166,14 +166,22 @@ def run_gh(
     command = ["gh", "api", *gh_host_arguments(), *arguments]
     attempts = max(1, attempts) if _is_read_only(arguments) else 1
     for attempt in range(1, attempts + 1):
-        result = subprocess.run(
-            command,
-            input=json.dumps(payload) if payload is not None else None,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=timeout,
-        )
+        try:
+            result = subprocess.run(
+                command,
+                input=json.dumps(payload) if payload is not None else None,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            if attempt == attempts:
+                raise GitHubApiError(
+                    f"gh api timed out after {timeout} seconds"
+                ) from None
+            time.sleep(retry_delay)
+            continue
         if result.returncode == 0:
             return result.stdout
         message = result.stderr.strip() or result.stdout.strip()
