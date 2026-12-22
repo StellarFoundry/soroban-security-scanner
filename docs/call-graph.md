@@ -17,8 +17,11 @@ trees and never compiles, executes, or loads code.
 - `CallGraph::cross_file_edges()` returns resolved edges whose caller and callee
   are in different files.
 - `CallGraph::unresolved_edges()` returns ambiguous and unresolved edges.
-- `CallGraph::diagnostics(...)` produces bounded `CALL-001` diagnostics for
-  unresolved or ambiguous crate-local call edges.
+- `CallGraph::issues()` lists re-export issues; `CallGraph::reexport_cycles()`
+  filters detected `pub use` cycles.
+- `CallGraph::diagnostics(...)` produces bounded `CALL-001` (unresolved or
+  ambiguous crate-local call/alias), `CALL-002` (re-export cycle), and
+  `CALL-003` (re-export depth cap) diagnostics.
 
 ## What is resolved
 
@@ -35,6 +38,28 @@ trees and never compiles, executes, or loads code.
 Each resolved edge points at the original definition node: importing or
 re-exporting a function creates a resolution path, never a duplicate function
 node.
+
+## Module re-exports
+
+`pub use` chains within the crate are followed to the original definition:
+
+- Simple re-exports (`pub use crate::inner::target as alias;`) resolve
+  `alias()` to the `crate::inner::target` function node.
+- Chained re-exports (`facade_two` -> `facade_one` -> `inner`) resolve to the
+  same original node; `CallEdge::reexport_hops` records the number of hops and
+  `CallEdge::original_definition()` returns the original function id.
+- Glob re-exports (`pub use crate::inner::*;`) are followed through the target
+  module, with multiple matching globs still reported as ambiguous.
+- A cycle in a `pub use` chain (including glob re-export cycles) is detected
+  safely, reported as `CALL-002` with the `pub use` span, and left unresolved;
+  resolution never loops or panics.
+- A chain deeper than `MAX_REEXPORT_DEPTH` (16) stops at the cap, is reported as
+  `CALL-003` with the cap value in the message, and is left unresolved.
+- A crate-local `pub use` target that does not resolve is reported as `CALL-001`
+  with the `pub use` span instead of fabricating a target.
+
+Fixtures for simple, chained, and cyclic re-exports live under
+[`fixtures/reexports/`](../fixtures/reexports/).
 
 ## Unresolved and ambiguous edges
 
@@ -57,10 +82,11 @@ flood the report.
 ## Bounds and limitations
 
 - Import and re-export resolution follows at most `MAX_REEXPORT_DEPTH` (16)
-  hops per path. Exceeding the cap produces `reexport_depth_limit` rather than
-  recursing further.
+  hops per path. Exceeding the cap produces `reexport_depth_limit` on the edge
+  and a `CALL-003` diagnostic that names the cap, rather than recursing further.
 - Import and module resolution is cycle-safe; a cycle produces
-  `reexport_cycle` and never panics or loops.
+  `reexport_cycle` on the edge and a `CALL-002` diagnostic, and never panics or
+  loops.
 - The graph is capped at `MAX_CALL_GRAPH_EDGES` (4096) edges; when the cap is
   reached `CallGraph::truncated()` is true.
 - Method calls on arbitrary receivers (`client.transfer(...)`,

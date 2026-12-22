@@ -302,6 +302,12 @@ pub enum DiagnosticCode {
     /// A crate-local call edge could not be resolved or was ambiguous.
     #[serde(rename = "CALL-001")]
     CallGraphUnresolved,
+    /// Following a `pub use` chain formed a cycle.
+    #[serde(rename = "CALL-002")]
+    ReexportCycle,
+    /// Re-export resolution reached its configured depth cap.
+    #[serde(rename = "CALL-003")]
+    ReexportDepthLimit,
 }
 
 impl DiagnosticCode {
@@ -342,6 +348,8 @@ impl DiagnosticCode {
             DiagnosticCode::CfgUnmodelled => "CFG-002",
             DiagnosticCode::TaintIncomplete => "TAINT-001",
             DiagnosticCode::CallGraphUnresolved => "CALL-001",
+            DiagnosticCode::ReexportCycle => "CALL-002",
+            DiagnosticCode::ReexportDepthLimit => "CALL-003",
         }
     }
 }
