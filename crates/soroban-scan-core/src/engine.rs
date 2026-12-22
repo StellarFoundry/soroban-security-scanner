@@ -1145,6 +1145,8 @@ pub fn scan_with_hooks(
     if analysis_mode == AnalysisMode::Soroban {
         diagnostics.extend(cfg_truncation_diagnostics(&ctx, &loaded.sources));
         diagnostics.extend(cfg_unmodelled_diagnostics(&ctx, &loaded.sources));
+        let call_graph = ctx.call_graph();
+        diagnostics.extend(call_graph.diagnostics(|path| ctx.relative_path(path)));
     }
 
     // Taint rules can decline to fire when a helper is undefined, a construct is

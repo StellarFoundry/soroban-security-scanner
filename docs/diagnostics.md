@@ -51,11 +51,12 @@ can classify or suppress them without parsing the human-readable message.
 | `CFG-001` | warning | A function's control-flow graph hit a node, edge, or depth cap and was truncated. Rules that require a complete graph skip that function instead of making a partial claim. Bounded to 8 diagnostics per scan plus an omitted-count notice. |
 | `CFG-002` | warning | A construct the control-flow model does not support (an item, macro, `break`, `continue`, closure, `async` block, or unresolved bare-`loop` exit) is present. Aggregated per kind across the scan with counts, bounded to 8 kinds plus an omitted-count notice, and emitted with no path, line, or source text. Rules that need complete reachability may be less precise near such a construct. |
 | `TAINT-001` | warning | A taint flow may be missing or incomplete because a helper was undefined, a construct is outside the taint model, or an analysis bound was reached. Aggregated by reason and sink with the first span, and bounded to 8 diagnostics per scan plus an omitted-count notice. Messages contain counts and fixed labels only, never source text. |
+| `CALL-001` | warning | A call-graph edge that plausibly targets a crate-local function could not be resolved or was ambiguous. The edge remains in the graph as unresolved; resolution never guesses. Bounded to 8 diagnostics per scan plus an omitted-count notice. |
 | `SCAN-001` | warning | The overall scan deadline expired. Remaining rules were skipped and the report is **partial**; do not treat it as a complete result. |
 
 Codes are grouped by area: `PARSE-*`, `MANIFEST-*`, `SOURCE-*`, `CRATE-*`,
 `RULE-*`, `CONFIG-*`, `BASELINE-*`, `MODE-*`, `TARGET-*`, `SYNTAX-*`,
-`TYPE-*`, `SDK-*`, `CFG-*`, and `TAINT-*`. `config validate` prints `CONFIG-*`
+`TYPE-*`, `SDK-*`, `CFG-*`, `TAINT-*`, and `CALL-*`. `config validate` prints `CONFIG-*`
 warnings to stderr while still exiting successfully, because they do not prevent
 a scan from running.
 

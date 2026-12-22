@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::analysis::call_graph::{build_call_graph, CallGraph};
 use crate::analysis::cfg::{build_function_cfg, ControlFlowGraph};
 use crate::analysis::type_env::TypeEnvironment;
 use crate::model::Project;
@@ -27,6 +28,7 @@ struct FactsCache {
     cast_facts: BTreeMap<(PathBuf, usize, usize), Arc<Vec<CastFact>>>,
     cfg_facts: BTreeMap<(PathBuf, usize, usize), Arc<ControlFlowGraph>>,
     type_envs: BTreeMap<PathBuf, Arc<TypeEnvironment>>,
+    call_graph: Option<Arc<CallGraph>>,
 }
 
 /// Lock a cache mutex, recovering the data if a previous holder panicked.
@@ -289,6 +291,20 @@ impl<'a> AnalysisContext<'a> {
     pub fn type_env_for_source(&self, source: &ParsedSource) -> Arc<TypeEnvironment> {
         self.type_environment(source)
     }
+
+    /// Crate-local call graph for all parsed sources, built once and cached.
+    ///
+    /// The graph resolves calls to functions in other modules of the same crate
+    /// best-effort, with call-site spans and explicit unresolved/ambiguous
+    /// edges. See [`crate::analysis::call_graph`] and `docs/call-graph.md`.
+    pub fn call_graph(&self) -> Arc<CallGraph> {
+        if let Some(cached) = lock_cache(&self.cache).call_graph.clone() {
+            return cached;
+        }
+        let computed = Arc::new(build_call_graph(self.sources));
+        lock_cache(&self.cache).call_graph = Some(Arc::clone(&computed));
+        computed
+    }
 }
 
 /// Normalizes `.` and `..` components without touching the filesystem.
@@ -445,6 +461,24 @@ mod tests {
             first.lookup_at("missing", 1, 1),
             crate::analysis::type_env::TypeInfo::Unknown
         );
+    }
+
+    #[test]
+    fn call_graph_is_exposed_and_cached_across_modules() {
+        let project = project();
+        let sources = vec![
+            parsed(
+                "src/lib.rs",
+                "mod helpers;\npub fn run() {\n    helpers::assist();\n}\n",
+            ),
+            parsed("src/helpers.rs", "pub fn assist() {}\n"),
+        ];
+        let ctx = AnalysisContext::new(&project, &sources, "20.0.0");
+        let first = ctx.call_graph();
+        let second = ctx.call_graph();
+        assert!(Arc::ptr_eq(&first, &second), "call graph must be memoized");
+        assert_eq!(first.cross_file_edges().count(), 1);
+        assert!(first.function_by_path("crate::helpers::assist").is_some());
     }
 
     #[test]
