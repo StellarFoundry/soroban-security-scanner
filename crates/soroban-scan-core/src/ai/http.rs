@@ -17,10 +17,15 @@
 //! The default build does not enable this feature and therefore performs no
 //! network access at all.
 
-use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
+use ureq::config::Config;
+use ureq::http::Uri;
+use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::NextTimeout;
 use url::Url;
 
 /// Default connection timeout.
@@ -235,6 +240,21 @@ fn is_internal_name(host: &str) -> bool {
         || host == "instance-data"
 }
 
+/// Resolves a host name to the socket addresses the policy will validate.
+trait HostResolver: std::fmt::Debug + Send + Sync {
+    fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>>;
+}
+
+/// The default resolver backed by the operating system.
+#[derive(Debug, Default)]
+struct SystemResolver;
+
+impl HostResolver for SystemResolver {
+    fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
+        (host, port).to_socket_addrs().map(|addresses| addresses.collect())
+    }
+}
+
 /// The outbound network policy.
 #[derive(Debug, Clone)]
 pub struct NetworkPolicy {
@@ -247,6 +267,7 @@ pub struct NetworkPolicy {
     allow_insecure_http: bool,
     #[cfg(test)]
     allow_loopback: bool,
+    resolver: Arc<dyn HostResolver>,
 }
 
 impl NetworkPolicy {
@@ -275,6 +296,7 @@ impl NetworkPolicy {
             allow_insecure_http: false,
             #[cfg(test)]
             allow_loopback: false,
+            resolver: Arc::new(SystemResolver),
         })
     }
 
@@ -318,6 +340,11 @@ impl NetworkPolicy {
     /// The returned URL is safe to pass to the transport. Redirect targets are
     /// validated with this same function.
     pub fn validate_url(&self, input: &str) -> Result<Url, NetworkError> {
+        self.validate_pinned(input).map(|target| target.url)
+    }
+
+    /// Validates a URL and returns the exact resolved addresses to connect to.
+    fn validate_pinned(&self, input: &str) -> Result<PinnedTarget, NetworkError> {
         let url = Url::parse(input).map_err(|error| NetworkError::InvalidUrl(error.to_string()))?;
         let scheme = url.scheme();
         if scheme != "https" && !(self.allow_insecure_http && scheme == "http") {
@@ -341,28 +368,43 @@ impl NetworkPolicy {
             return Err(NetworkError::HostNotAllowed(host));
         }
 
-        self.check_destination(&host, port)?;
-        Ok(url)
+        let addresses = self.resolve_destination(&host, port)?;
+        Ok(PinnedTarget {
+            url,
+            host,
+            port,
+            addresses,
+        })
     }
 
     /// Rejects an internal address and resolves DNS names to check every answer.
-    fn check_destination(&self, host: &str, port: u16) -> Result<(), NetworkError> {
+    ///
+    /// The returned addresses are the ones the transport must connect to so a
+    /// second DNS lookup cannot change the destination.
+    fn resolve_destination(
+        &self,
+        host: &str,
+        port: u16,
+    ) -> Result<Vec<SocketAddr>, NetworkError> {
         if let Ok(ip) = host.parse::<IpAddr>() {
-            return self.check_ip(ip);
+            self.check_ip(ip)?;
+            return Ok(vec![SocketAddr::new(ip, port)]);
         }
 
-        let addresses = (host, port)
-            .to_socket_addrs()
+        let addresses = self
+            .resolver
+            .resolve(host, port)
             .map_err(|_| NetworkError::HostUnresolved(host.to_string()))?;
-        let mut any = false;
-        for address in addresses {
-            any = true;
-            self.check_ip(address.ip())?;
-        }
-        if !any {
+        if addresses.is_empty() {
             return Err(NetworkError::HostUnresolved(host.to_string()));
         }
-        Ok(())
+        for address in &addresses {
+            self.check_ip(address.ip())?;
+        }
+        // ureq's ResolvedSocketAddrs holds at most 16 addresses.
+        let mut addresses = addresses;
+        addresses.truncate(16);
+        Ok(addresses)
     }
 
     fn check_ip(&self, ip: IpAddr) -> Result<(), NetworkError> {
@@ -485,11 +527,58 @@ impl HttpResponse {
     }
 }
 
+/// A validated URL together with the exact addresses resolved for it.
+#[derive(Debug, Clone)]
+struct PinnedTarget {
+    url: Url,
+    host: String,
+    port: u16,
+    addresses: Vec<SocketAddr>,
+}
+
+/// A ureq resolver that only returns the addresses validated by the policy.
+#[derive(Debug)]
+struct PinnedResolver {
+    host: String,
+    port: u16,
+    addresses: Vec<SocketAddr>,
+}
+
+impl Resolver for PinnedResolver {
+    fn resolve(
+        &self,
+        uri: &Uri,
+        _config: &Config,
+        _timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let host = uri
+            .host()
+            .map(|host| host.trim_end_matches('.').to_ascii_lowercase());
+        let port = uri.port_u16().or_else(|| match uri.scheme_str() {
+            Some("https") => Some(443),
+            Some("http") => Some(80),
+            _ => None,
+        });
+        if host.as_deref() != Some(self.host.as_str()) || port != Some(self.port) {
+            return Err(ureq::Error::HostNotFound);
+        }
+
+        let mut addresses = self.empty();
+        for address in self.addresses.iter().take(16) {
+            addresses.push(*address);
+        }
+        if addresses.is_empty() {
+            return Err(ureq::Error::HostNotFound);
+        }
+        Ok(addresses)
+    }
+}
+
 /// An HTTP client bound to a [`NetworkPolicy`].
 #[derive(Debug, Clone)]
 pub struct HttpClient {
     policy: NetworkPolicy,
-    agent: ureq::Agent,
+    config: Config,
 }
 
 impl HttpClient {
@@ -498,7 +587,7 @@ impl HttpClient {
         let total = policy
             .connect_timeout
             .saturating_add(policy.read_timeout.saturating_mul(2));
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let config = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .https_only(!policy.allow_insecure_http)
             .max_redirects(0)
@@ -510,9 +599,8 @@ impl HttpClient {
             .timeout_recv_body(Some(policy.read_timeout))
             .timeout_global(Some(total))
             .max_response_header_size(16 * 1024)
-            .build()
-            .new_agent();
-        HttpClient { policy, agent }
+            .build();
+        HttpClient { policy, config }
     }
 
     /// The policy enforced by this client.
@@ -524,10 +612,18 @@ impl HttpClient {
     pub fn get(&self, url: &str) -> Result<HttpResponse, NetworkError> {
         let mut current = url.to_string();
         for redirects in 0..=self.policy.max_redirects {
-            let target = self.policy.validate_url(&current)?;
-            let response = self
-                .agent
-                .get(target.as_str())
+            let target = self.policy.validate_pinned(&current)?;
+            let agent = ureq::Agent::with_parts(
+                self.config.clone(),
+                ureq::unversioned::transport::DefaultConnector::default(),
+                PinnedResolver {
+                    host: target.host.clone(),
+                    port: target.port,
+                    addresses: target.addresses.clone(),
+                },
+            );
+            let response = agent
+                .get(target.url.as_str())
                 .call()
                 .map_err(map_transport_error)?;
             let status = response.status().as_u16();
@@ -542,6 +638,7 @@ impl HttpClient {
                     .and_then(|value| value.to_str().ok())
                     .ok_or(NetworkError::UnsafeRedirect)?;
                 current = target
+                    .url
                     .join(location)
                     .map_err(|_| NetworkError::UnsafeRedirect)?
                     .to_string();
@@ -772,6 +869,82 @@ mod tests {
             "unexpected error: {error:?}"
         );
         handle.join().unwrap();
+    }
+
+    #[derive(Debug)]
+    struct ChangingResolver {
+        calls: std::sync::atomic::AtomicUsize,
+        first: SocketAddr,
+        later: SocketAddr,
+    }
+
+    impl HostResolver for ChangingResolver {
+        fn resolve(&self, _host: &str, _port: u16) -> std::io::Result<Vec<SocketAddr>> {
+            let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if call == 0 {
+                Ok(vec![self.first])
+            } else {
+                Ok(vec![self.later])
+            }
+        }
+    }
+
+    #[test]
+    fn transport_uses_pinned_addresses_when_resolver_answers_change() {
+        let pinned_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let pinned_port = pinned_listener.local_addr().unwrap().port();
+        let later_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let later_port = later_listener.local_addr().unwrap().port();
+
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let captured_clone = std::sync::Arc::clone(&captured);
+        let handle = thread::spawn(move || {
+            if let Ok((mut stream, _)) = pinned_listener.accept() {
+                let mut buffer = [0_u8; 2048];
+                if let Ok(read) = stream.read(&mut buffer) {
+                    captured_clone
+                        .lock()
+                        .unwrap()
+                        .extend_from_slice(&buffer[..read]);
+                }
+                let _ = stream.write_all(&response(
+                    "200 OK",
+                    "application/json",
+                    br#"{"pinned":true}"#,
+                ));
+            }
+        });
+
+        let mut policy = test_policy(
+            &[format!("api.example.com:{pinned_port}")],
+            DEFAULT_MAX_RESPONSE_BYTES,
+            Duration::from_secs(1),
+        );
+        let resolver = std::sync::Arc::new(ChangingResolver {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            first: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), pinned_port),
+            later: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), later_port),
+        });
+        policy.resolver = resolver.clone();
+        let client = HttpClient::new(policy);
+
+        let body = client
+            .get(&format!("http://api.example.com:{pinned_port}/"))
+            .unwrap();
+
+        assert_eq!(body.body(), br#"{"pinned":true}"#);
+        assert_eq!(
+            resolver.calls.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "the transport must not resolve the host again"
+        );
+        let request = String::from_utf8_lossy(&captured.lock().unwrap()).to_ascii_lowercase();
+        assert!(
+            request.contains("api.example.com"),
+            "original host name must be preserved in the request: {request}"
+        );
+        handle.join().unwrap();
+        drop(later_listener);
     }
 
     #[test]
