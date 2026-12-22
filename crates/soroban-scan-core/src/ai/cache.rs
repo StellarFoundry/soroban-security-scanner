@@ -234,6 +234,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 pub struct CachedAssistant<A: Assistant> {
     inner: A,
     cache: AssistanceCache,
+    assistant: String,
     provider: String,
     model: String,
 }
@@ -246,9 +247,11 @@ impl<A: Assistant> CachedAssistant<A> {
         provider: impl Into<String>,
         model: impl Into<String>,
     ) -> Self {
+        let assistant = inner.name().to_string();
         CachedAssistant {
             inner,
             cache,
+            assistant,
             provider: provider.into(),
             model: model.into(),
         }
@@ -268,6 +271,36 @@ impl<A: Assistant> CachedAssistant<A> {
     pub fn model(&self) -> &str {
         &self.model
     }
+
+    /// Name of the actual wrapped assistant used in cache keys.
+    pub fn assistant(&self) -> &str {
+        &self.assistant
+    }
+}
+
+/// Computes a cache key scoped to the actual wrapped assistant as well as the
+/// configured provider and model.
+///
+/// The wrapped assistant's own name keeps a fallback or offline assistant from
+/// writing into a model provider's key space, even when the configured provider
+/// and model are still supplied by the caller.
+fn scoped_cache_key(
+    fingerprint: &str,
+    assistant: &str,
+    provider: &str,
+    model: &str,
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(KEY_PREFIX.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(fingerprint.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(assistant.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(provider.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(model.as_bytes());
+    hex::encode(hasher.finalize())
 }
 
 impl<A: Assistant> Assistant for CachedAssistant<A> {
@@ -280,7 +313,12 @@ impl<A: Assistant> Assistant for CachedAssistant<A> {
         finding: &crate::finding::Finding,
         rule: Option<&crate::rule::RuleMetadata>,
     ) -> Explanation {
-        let key = cache_key(&finding.fingerprint, &self.provider, &self.model);
+        let key = scoped_cache_key(
+            &finding.fingerprint,
+            &self.assistant,
+            &self.provider,
+            &self.model,
+        );
         if let Some(cached) = self.cache.get(&key) {
             return cached;
         }
@@ -485,5 +523,60 @@ mod tests {
         assert_eq!(two.explain_finding(&finding, None).text, "call 1");
         assert_eq!(one.explain_finding(&finding, None).text, "call 1");
         assert_eq!(two.explain_finding(&finding, None).text, "call 1");
+    }
+
+    #[test]
+    fn different_assistants_never_share_cache_entries() {
+        struct NamedAssistant {
+            name: &'static str,
+            calls: Cell<usize>,
+        }
+
+        impl Assistant for NamedAssistant {
+            fn name(&self) -> &str {
+                self.name
+            }
+
+            fn explain_finding(
+                &self,
+                _finding: &Finding,
+                _rule: Option<&RuleMetadata>,
+            ) -> Explanation {
+                self.calls.set(self.calls.get() + 1);
+                explanation(&format!("{} call {}", self.name, self.calls.get()))
+            }
+
+            fn summarize(&self, _findings: &[Finding]) -> Explanation {
+                explanation("summary")
+            }
+        }
+
+        let cache = temp_cache("assistant-identity", 8);
+        let finding = finding();
+        let model = CachedAssistant::new(
+            NamedAssistant {
+                name: "model-provider",
+                calls: Cell::new(0),
+            },
+            cache.clone(),
+            "configured-provider",
+            "configured-model",
+        );
+        let offline = CachedAssistant::new(
+            RuleGuidance,
+            cache,
+            "configured-provider",
+            "configured-model",
+        );
+
+        let offline_explanation = offline.explain_finding(&finding, None);
+        let model_explanation = model.explain_finding(&finding, None);
+
+        assert_eq!(offline_explanation.label, OFFLINE_LABEL);
+        assert_eq!(model_explanation.text, "model-provider call 1");
+        assert_eq!(model.assistant(), "model-provider");
+        assert_eq!(offline.assistant(), "rule-guidance");
+        // The offline entry must not satisfy the model assistant's lookup.
+        assert_eq!(model.cache().len(), 2);
     }
 }

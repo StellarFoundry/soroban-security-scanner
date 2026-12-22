@@ -1494,26 +1494,34 @@ fn run_scan(args: ScanArgs, registry: &RuleRegistry) -> CliResult<u8> {
         // Assistance is advisory: a configured provider that is unavailable in
         // this build must never change the deterministic scan or its exit code.
         // Fall back to the offline, rule-based guidance and say so on stderr.
-        let base = match ai::assistant(&config.ai) {
-            Ok(base) => base,
+        let (base, provider, model) = match ai::assistant(&config.ai) {
+            Ok(base) if base.name() == ai::RuleGuidance.name() => (
+                base,
+                ai::RuleGuidance.name().to_string(),
+                "offline".to_string(),
+            ),
+            Ok(base) => {
+                let provider = config
+                    .ai
+                    .provider
+                    .clone()
+                    .unwrap_or_else(|| base.name().to_string());
+                let model = config
+                    .ai
+                    .model
+                    .clone()
+                    .unwrap_or_else(|| "offline".to_string());
+                (base, provider, model)
+            }
             Err(error) => {
                 eprintln!(
                     "warning: assistance is unavailable: {error}; \
                      continuing with offline guidance"
                 );
-                ai::RuleGuidance
+                let base = ai::RuleGuidance;
+                (base, base.name().to_string(), "offline".to_string())
             }
         };
-        let provider = config
-            .ai
-            .provider
-            .clone()
-            .unwrap_or_else(|| base.name().to_string());
-        let model = config
-            .ai
-            .model
-            .clone()
-            .unwrap_or_else(|| "offline".to_string());
         let cache =
             ai::AssistanceCache::new(assistance_cache_root(&scan_root), ai::DEFAULT_MAX_ENTRIES);
         let assistant = ai::CachedAssistant::new(base, cache, provider, model);
