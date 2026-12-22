@@ -931,7 +931,7 @@ impl<'ast> Visit<'ast> for PropagationVisitor<'_, '_> {
     visit_conditional!(visit_expr_match, syn::ExprMatch);
 
     fn visit_local(&mut self, node: &'ast syn::Local) {
-        if let (syn::Pat::Ident(pattern), Some(init)) = (&node.pat, &node.init) {
+        if let (Some(pattern), Some(init)) = (ident_pat(&node.pat), &node.init) {
             let value = taint_of_expr(
                 &init.expr,
                 self.tainted,
@@ -1666,6 +1666,15 @@ pub fn unresolved_flow_diagnostics(source: &ParsedSource, relative_path: &Path) 
     diagnostics
 }
 
+fn ident_pat(pat: &syn::Pat) -> Option<&syn::PatIdent> {
+    match pat {
+        syn::Pat::Ident(pattern) => Some(pattern),
+        syn::Pat::Type(pat_type) => ident_pat(&pat_type.pat),
+        syn::Pat::Paren(paren) => ident_pat(&paren.pat),
+        _ => None,
+    }
+}
+
 fn decoded_locals(block: &syn::Block) -> Vec<(String, Span)> {
     struct DecodedVisitor {
         locals: Vec<(String, Span)>,
@@ -1673,7 +1682,7 @@ fn decoded_locals(block: &syn::Block) -> Vec<(String, Span)> {
 
     impl<'ast> Visit<'ast> for DecodedVisitor {
         fn visit_local(&mut self, node: &'ast syn::Local) {
-            if let (syn::Pat::Ident(pattern), Some(init)) = (&node.pat, &node.init) {
+            if let (Some(pattern), Some(init)) = (ident_pat(&node.pat), &node.init) {
                 let text = init.expr.to_token_stream().to_string();
                 if DECODERS.iter().any(|name| text.contains(name)) {
                     self.locals
@@ -2058,6 +2067,48 @@ mod tests {
             "an `Address` type is not validation: {flows:#?}"
         );
         assert_eq!(flows[0].path.source_name(), Some("to"));
+    }
+
+    #[test]
+    fn tracks_typed_alias_into_auth_subject() {
+        let (auth, _) = entry_flags(
+            r#"
+            use soroban_sdk::{contractimpl, Address, Env};
+
+            #[contractimpl]
+            impl C {
+                pub fn move_funds(env: Env, owner: Address) {
+                    let recipient: Address = owner;
+                    recipient.require_auth();
+                }
+            }
+            "#,
+        );
+        assert_eq!(auth.len(), 1);
+        assert_eq!(auth[0].sink.kind, SinkKind::AuthSubject);
+        assert_eq!(auth[0].path.source_name(), Some("owner"));
+    }
+
+    #[test]
+    fn source_descriptors_include_typed_decoded_local() {
+        let (file, index) = entry_of(
+            r#"
+            use soroban_sdk::{contractimpl, Bytes, Env};
+
+            #[contractimpl]
+            impl C {
+                pub fn read(env: Env, payload: Bytes) {
+                    let decoded: u32 = u32::from_xdr(&env, &payload);
+                    env.storage().persistent().set(&0, &decoded);
+                }
+            }
+            "#,
+        );
+        let entries = contract_entry_functions(&file);
+        let sources = source_descriptors(&file, &entries[index]);
+        assert!(sources
+            .iter()
+            .any(|source| source.name == "decoded" && source.kind == SourceKind::DecodedInput));
     }
 
     #[test]

@@ -335,10 +335,17 @@ gh variable set SOROBAN_SCAN_PR_COMMENT --body true
 
 When enabled, the workflow maintains **one sticky summary comment per pull
 request**. Each run looks for a hidden marker
-(`<!-- soroban-scan:sticky-comment -->`) in existing comments, edits the first
-match, and creates a comment only when none exists. Duplicate marked comments
-left by older runs are deleted, so a PR never accumulates scanner comments as it
-is pushed to. It never runs for fork pull requests.
+(`<!-- soroban-scan:sticky-comment -->`) in existing comments authored by the
+configured bot or token user (`github-actions[bot]` by default), edits the first
+match, and creates a comment only when none exists. Marked comments posted by
+other users are left untouched and are never treated as duplicates. Duplicate
+marked comments authored by the bot left by older runs are deleted, so a PR
+never accumulates scanner comments as it is pushed to. It never runs for fork
+pull requests.
+
+Set the repository variable `SOROBAN_SCAN_BOT_LOGIN` to the token user login, or
+to `<app-slug>[bot]` when authenticating as a GitHub App, if it differs from
+`github-actions[bot]`.
 
 The logic lives in
 [`.github/scripts/pr_comment.py`](../.github/scripts/pr_comment.py) and uses

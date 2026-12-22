@@ -6166,39 +6166,6 @@
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "SS-048/negative.rs"
-                },
-                "region": {
-                  "startColumn": 9,
-                  "startLine": 16
-                }
-              }
-            }
-          ],
-          "message": {
-            "text": "Unbounded event payload — event publish in `record` includes user-controlled `Vec` parameter `items` with no visible length bound: env . events () . publish ((symbol_short ! (\"record\") ,) , items)"
-          },
-          "partialFingerprints": {
-            "sorobanScanFingerprint": "a2323ecd9bf7a8a6bd7a527fe63ff67a"
-          },
-          "properties": {
-            "category": "events",
-            "confidence": "medium",
-            "groupId": "group-50b36a6b3fde2c3bacc7282f1ddd203c",
-            "relatedIds": [
-              "50b36a6b3fde2c3bacc7282f1ddd203c"
-            ],
-            "remediation": "Bound the payload before publishing: reject values above a documented maximum with `if value.len() > MAX { return Err(...) }`, publish only a fixed-size summary such as a count or a hash, and keep unbounded collections and strings in storage rather than in events.",
-            "severity": "medium"
-          },
-          "ruleId": "SS-048"
-        },
-        {
-          "level": "warning",
-          "locations": [
-            {
-              "physicalLocation": {
-                "artifactLocation": {
                   "uri": "SS-048/positive.rs"
                 },
                 "region": {
@@ -10713,10 +10680,6 @@
           "properties": {
             "category": "error-handling",
             "confidence": "medium",
-            "groupId": "group-50b36a6b3fde2c3bacc7282f1ddd203c",
-            "relatedIds": [
-              "a2323ecd9bf7a8a6bd7a527fe63ff67a"
-            ],
             "remediation": "Return a `Result` with a typed contract error instead of panicking, so callers can handle failure. Replace `unwrap`/`expect` on fallible operations with `?`, `unwrap_or`, `unwrap_or_default`, or explicit matching.",
             "severity": "low"
           },

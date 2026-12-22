@@ -196,6 +196,7 @@ fn has_length_bound(facts: &Facts, param: &str, line: usize, column: usize) -> b
 
 fn has_literal_above_one(text: &str) -> bool {
     let mut token = String::new();
+    let mut saw_numeric_literal = false;
     for character in text.chars().chain(std::iter::once(' ')) {
         if character.is_ascii_alphanumeric() || character == '_' {
             token.push(character);
@@ -203,16 +204,26 @@ fn has_literal_above_one(text: &str) -> bool {
         }
         if !token.is_empty() {
             let digits: String = token.chars().filter(|c| *c != '_').collect();
-            if !digits.is_empty()
-                && digits.chars().all(|c| c.is_ascii_digit())
-                && digits.parse::<u64>().is_ok_and(|value| value > 1)
-            {
-                return true;
+            if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
+                saw_numeric_literal = true;
+                if digits.parse::<u64>().is_ok_and(|value| value > 1) {
+                    return true;
+                }
+            } else if digits.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                let numeric: String = digits.chars().take_while(|c| c.is_ascii_digit()).collect();
+                if !numeric.is_empty() {
+                    saw_numeric_literal = true;
+                    if numeric.parse::<u64>().is_ok_and(|value| value > 1) {
+                        return true;
+                    }
+                }
             }
             token.clear();
         }
     }
-    false
+    // A named constant (for example `MAX_ITEMS`) is an upper bound, while a
+    // comparison only against literal 0 or 1 is a non-empty/lower-bound check.
+    !saw_numeric_literal
 }
 
 /// Whether `needle` appears in `haystack` as a whole identifier.

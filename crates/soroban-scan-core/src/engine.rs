@@ -834,10 +834,12 @@ impl CompiledWaiver {
 /// Compiles configured waivers deterministically.
 ///
 /// An expired waiver is reported as a `CONFIG-003` error and never suppresses a
-/// finding: expiry restores the finding to the normal gate. Invalid entries are
-/// reported as `CONFIG-004` errors and stay visible in the audit report.
+/// finding: expiry restores the finding to the normal gate. Invalid entries,
+/// including waivers for rule ids absent from the registry, are reported as
+/// `CONFIG-004` errors and stay visible in the audit report.
 fn compile_waivers(
     config: &ScanConfig,
+    registry: &RuleRegistry,
     today: &str,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<CompiledWaiver> {
@@ -884,6 +886,21 @@ fn compile_waivers(
             let owner = waiver.owner.trim().to_string();
             let reason = waiver.reason.trim().to_string();
             let expires = waiver.expires.trim().to_string();
+            let rule_label = waiver.rule_label();
+            if valid
+                && !rule_label.eq_ignore_ascii_case(crate::config::ALL_SUPPRESSION_RULES)
+                && registry.by_id(&rule_label).is_none()
+            {
+                diagnostics.push(Diagnostic::error(
+                    DiagnosticCode::InvalidWaiver,
+                    format!(
+                        "waiver for '{}' references unknown rule id {rule_label} and will not \
+                         suppress findings",
+                        waiver.path.trim()
+                    ),
+                    None,
+                ));
+            }
             let expired = valid && waiver.is_expired_on(today);
             if expired {
                 diagnostics.push(Diagnostic::error(
@@ -1484,7 +1501,7 @@ pub fn scan_with_hooks(
     // Waivers run after configured suppressions. A waiver suppresses only while
     // it is unexpired; an expired entry is reported as an error and leaves the
     // finding in the gate.
-    let mut compiled_waivers = compile_waivers(config, &today, &mut diagnostics);
+    let mut compiled_waivers = compile_waivers(config, registry, &today, &mut diagnostics);
     findings.retain(|finding| {
         let file = normalize_rel(&finding.location.file);
         let mut chosen: Option<usize> = None;
@@ -1747,7 +1764,8 @@ pub fn merge(outcomes: Vec<ScanOutcome>, labels: &[String]) -> ScanOutcome {
     stats.rule_stats = merged_rule_stats;
 
     findings.sort_by_key(|finding| finding.sort_key());
-    findings.dedup_by(|a, b| a.fingerprint == b.fingerprint);
+    let mut seen_fingerprints = BTreeSet::new();
+    findings.retain(|finding| seen_fingerprints.insert(finding.fingerprint.clone()));
 
     ScanOutcome {
         project: merge_projects(projects),
@@ -3120,6 +3138,70 @@ mod tests {
     }
 
     #[test]
+    fn merge_deduplicates_same_fingerprint_at_different_lines() {
+        let (root, loaded) = project_with_source("merge-dedup-lines", "fn a() {}\nfn b() {}\n");
+        let registry = located_registry(Severity::High, 1);
+        let mut outcome = scan(&loaded, &registry, &ScanConfig::default());
+        let original = outcome.findings[0].clone();
+        let mut later_line = original.clone();
+        later_line.location.line = 2;
+        assert_eq!(original.fingerprint, later_line.fingerprint);
+        outcome.findings = vec![later_line, original];
+
+        let merged = merge(vec![outcome], &[String::new()]);
+
+        assert_eq!(merged.findings.len(), 1);
+        assert_eq!(merged.findings[0].location.line, 1);
+        assert_eq!(
+            merged.findings,
+            {
+                let mut sorted = merged.findings.clone();
+                sorted.sort_by_key(|finding| finding.sort_key());
+                sorted
+            },
+            "merged findings stay deterministically sorted"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn merge_deduplicates_path_independent_fingerprints_across_files() {
+        let (root, loaded) = project_with_source("merge-dedup-files", "fn a() {}\n");
+        let registry = located_registry(Severity::High, 1);
+        let config = ScanConfig {
+            fingerprint: FingerprintStrategy::PathIndependent,
+            ..ScanConfig::default()
+        };
+        let first = scan(&loaded, &registry, &config);
+        let mut second = first.clone();
+        second.findings[0].location.file = PathBuf::from("src/other.rs");
+        second.findings[0].location.line = 9;
+        second.findings[0].refresh_fingerprint_with(FingerprintStrategy::PathIndependent);
+        assert_eq!(
+            first.findings[0].fingerprint,
+            second.findings[0].fingerprint
+        );
+
+        let forward = merge(
+            vec![first.clone(), second.clone()],
+            &[String::new(), String::new()],
+        );
+        let reversed = merge(vec![second, first], &[String::new(), String::new()]);
+
+        assert_eq!(forward.findings.len(), 1);
+        assert_eq!(reversed.findings, forward.findings);
+        assert_eq!(
+            forward.findings[0]
+                .location
+                .file
+                .to_string_lossy()
+                .replace('\\', "/"),
+            "src/lib.rs"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn merge_prefixes_project_metadata_paths_for_labeled_roots() {
         let (root_a, loaded_a) = project_with_source("metadata-a", "fn a() {}\n");
         let (root_b, loaded_b) = project_with_source("metadata-b", "fn b() {}\n");
@@ -3408,6 +3490,33 @@ mod tests {
             .iter()
             .any(|diagnostic| diagnostic.code == DiagnosticCode::WaiverExpired));
         assert_eq!(outcome.waivers[0].matched, 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unknown_waiver_rule_id_is_reported_even_when_path_matches_findings() {
+        let (root, loaded) = project_with_source("waiver-unknown-rule", "fn a() {}\n");
+        let registry = located_registry(Severity::High, 1);
+        let config = ScanConfig {
+            waivers: vec![waiver("src/**", "SS-999", "2999-12-31")],
+            ..ScanConfig::default()
+        };
+        let outcome = scan(&loaded, &registry, &config);
+
+        assert_eq!(outcome.findings.len(), 1);
+        assert_eq!(outcome.waivers[0].matched, 1);
+        assert!(!outcome.waivers[0].applied);
+        assert_eq!(outcome.waivers[0].findings_suppressed, 0);
+        let diagnostic = outcome
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.code == DiagnosticCode::InvalidWaiver)
+            .expect("unknown waiver rule diagnostic");
+        assert!(diagnostic.message.contains("SS-999"), "{diagnostic:?}");
+        assert!(
+            diagnostic.message.contains("unknown rule id"),
+            "{diagnostic:?}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

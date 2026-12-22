@@ -2,9 +2,11 @@
 """Create or update the single sticky scanner comment on a pull request.
 
 GitHub does not provide "sticky" comments, so the workflow maintains one by
-looking for a hidden HTML marker in existing comments. The first marked comment
-is updated in place; any duplicate marked comments left by older runs are
-deleted. Only when no marked comment exists is a new one created.
+looking for a hidden HTML marker in existing comments. Only comments authored
+by the configured bot or token user are eligible, so a marked comment posted by
+an external user is never edited or deleted. The first eligible marked comment
+is updated in place; any duplicate eligible marked comments left by older runs
+are deleted. Only when no eligible marked comment exists is a new one created.
 
 This script is intentionally CI-only: it calls ``gh api`` and therefore needs
 network access and a token with ``pull-requests: write`` permission.
@@ -17,7 +19,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from github_api import (
     create_comment,
@@ -29,6 +31,15 @@ from github_api import (
 
 MARKER = "<!-- soroban-scan:sticky-comment -->"
 
+# ``GITHUB_TOKEN`` comments are authored by the GitHub Actions bot. For a PAT or
+# a GitHub App, point SOROBAN_SCAN_BOT_LOGIN (or --author) at the token user or
+# ``<app-slug>[bot]`` respectively. SOROBAN_SCAN_BOT_LOGINS accepts a
+# comma-separated list, and SOROBAN_SCAN_APP_SLUG is expanded to ``<slug>[bot]``.
+DEFAULT_AUTHOR = "github-actions[bot]"
+AUTHOR_ENV = "SOROBAN_SCAN_BOT_LOGIN"
+AUTHORS_ENV = "SOROBAN_SCAN_BOT_LOGINS"
+APP_SLUG_ENV = "SOROBAN_SCAN_APP_SLUG"
+
 
 def normalize_body(body: str, marker: str = MARKER) -> str:
     """Returns ``body`` with exactly one marker at the start."""
@@ -37,12 +48,101 @@ def normalize_body(body: str, marker: str = MARKER) -> str:
     return f"{marker}\n{cleaned.rstrip()}\n"
 
 
-def find_marked_comments(
-    comments: Sequence[dict[str, Any]], marker: str = MARKER
-) -> list[dict[str, Any]]:
-    """Returns comments containing the marker, oldest first."""
+def _split_authors(value: object) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        values = [part.strip() for part in value.split(",")]
+        return [part for part in values if part]
+    if isinstance(value, Mapping):
+        return []
+    try:
+        items = list(value)  # type: ignore[arg-type]
+    except TypeError:
+        return []
+    result: list[str] = []
+    for item in items:
+        result.extend(_split_authors(item))
+    return result
 
-    return [comment for comment in comments if marker in (comment.get("body") or "")]
+
+def configured_authors(environ: Mapping[str, str] | None = None) -> tuple[str, ...]:
+    """Returns the configured author logins, defaulting to the Actions bot."""
+
+    source = os.environ if environ is None else environ
+    authors: list[str] = []
+    for name in (AUTHORS_ENV, AUTHOR_ENV):
+        raw = source.get(name, "")
+        if raw and raw.strip():
+            authors.extend(_split_authors(raw))
+    slug = source.get(APP_SLUG_ENV, "").strip()
+    if slug:
+        authors.append(slug if slug.lower().endswith("[bot]") else f"{slug}[bot]")
+    if not authors:
+        authors = [DEFAULT_AUTHOR]
+    return tuple(authors)
+
+
+def _author_login(comment: Mapping[str, Any]) -> str | None:
+    user = comment.get("user")
+    if not isinstance(user, Mapping):
+        return None
+    login = user.get("login")
+    if not isinstance(login, str) or not login.strip():
+        return None
+    return login.strip().casefold()
+
+
+def _allowed_authors(
+    values: Sequence[object | None],
+) -> set[str]:
+    provided = False
+    allowed: set[str] = set()
+    for value in values:
+        if value is None:
+            continue
+        provided = True
+        allowed.update(author.casefold() for author in _split_authors(value))
+    if not provided:
+        allowed.update(author.casefold() for author in configured_authors())
+    return allowed
+
+
+def find_marked_comments(
+    comments: Sequence[dict[str, Any]],
+    marker: str = MARKER,
+    authors: object | None = None,
+    *,
+    author: object | None = None,
+    allowed_authors: object | None = None,
+    bot_login: object | None = None,
+    author_login: object | None = None,
+    author_logins: object | None = None,
+) -> list[dict[str, Any]]:
+    """Returns eligible comments containing the marker, oldest first.
+
+    Only comments whose ``user.login`` matches a configured bot or token user
+    are returned. Marked comments by other users are ignored and left untouched.
+    """
+
+    allowed = _allowed_authors(
+        (
+            authors,
+            author,
+            allowed_authors,
+            bot_login,
+            author_login,
+            author_logins,
+        )
+    )
+    if not allowed:
+        return []
+    return [
+        comment
+        for comment in comments
+        if marker in (comment.get("body") or "")
+        and _author_login(comment) in allowed
+    ]
 
 
 def upsert_sticky_comment(
@@ -53,6 +153,12 @@ def upsert_sticky_comment(
     marker: str = MARKER,
     dry_run: bool = False,
     runner: Callable[..., str] = run_gh,
+    authors: object | None = None,
+    author: object | None = None,
+    allowed_authors: object | None = None,
+    bot_login: object | None = None,
+    author_login: object | None = None,
+    author_logins: object | None = None,
 ) -> dict[str, Any]:
     """Creates or updates the sticky comment and removes duplicates.
 
@@ -61,7 +167,16 @@ def upsert_sticky_comment(
 
     body = normalize_body(body, marker)
     comments = list_comments(repo, number, runner=runner)
-    marked = find_marked_comments(comments, marker)
+    marked = find_marked_comments(
+        comments,
+        marker,
+        authors,
+        author=author,
+        allowed_authors=allowed_authors,
+        bot_login=bot_login,
+        author_login=author_login,
+        author_logins=author_logins,
+    )
 
     if not marked:
         if dry_run:
@@ -139,6 +254,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="hidden HTML marker that identifies the sticky comment",
     )
     parser.add_argument(
+        "--author",
+        dest="authors",
+        action="append",
+        default=None,
+        help=(
+            "login allowed to own the sticky comment (repeatable; default: "
+            "SOROBAN_SCAN_BOT_LOGIN or github-actions[bot])"
+        ),
+    )
+    parser.add_argument(
+        "--bot-login",
+        default=None,
+        help="alias for --author, useful for a GitHub App <slug>[bot] login",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="list comments and report the intended action without writing",
@@ -165,6 +295,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             body,
             marker=args.marker,
             dry_run=args.dry_run,
+            authors=args.authors,
+            bot_login=args.bot_login,
         )
     except Exception as error:  # noqa: BLE001 - report the API error to the workflow
         print(f"error: {error}", file=sys.stderr)

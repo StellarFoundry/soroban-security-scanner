@@ -4,36 +4,15 @@
   "fixtures": [
     {
       "file": "negative.rs",
-      "findings": [
-        {
-          "rule_id": "SS-010",
-          "count": 1,
-          "severity": "low",
-          "confidence": null
-        }
-      ]
+      "findings": []
     },
     {
       "file": "negative2.rs",
-      "findings": [
-        {
-          "rule_id": "SS-010",
-          "count": 1,
-          "severity": "low",
-          "confidence": null
-        }
-      ]
+      "findings": []
     },
     {
       "file": "negative3.rs",
-      "findings": [
-        {
-          "rule_id": "SS-010",
-          "count": 1,
-          "severity": "low",
-          "confidence": null
-        }
-      ]
+      "findings": []
     },
     {
       "file": "positive.rs",
