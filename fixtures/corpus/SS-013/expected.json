@@ -42,7 +42,7 @@
           "confidence": null
         },
         {
-          "rule_id": "SS-044",
+          "rule_id": "SS-038",
           "count": 1,
           "severity": "medium",
           "confidence": null
@@ -112,7 +112,7 @@
           "confidence": null
         },
         {
-          "rule_id": "SS-044",
+          "rule_id": "SS-038",
           "count": 1,
           "severity": "medium",
           "confidence": null
@@ -177,7 +177,7 @@
           "confidence": null
         },
         {
-          "rule_id": "SS-044",
+          "rule_id": "SS-038",
           "count": 1,
           "severity": "medium",
           "confidence": null

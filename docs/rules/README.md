@@ -88,6 +88,7 @@ heuristically is reported as `severity: high, confidence: low`, never
 | [SS-035](detectors/SS-035.md) | Ignored checked-arithmetic result | high | medium | arithmetic |
 | [SS-036](detectors/SS-036.md) | Deprecated SDK API usage | low | medium | dependencies |
 | [SS-037](detectors/SS-037.md) | Competing authorization calls | medium | low | authorization |
+| [SS-038](detectors/SS-038.md) | Token transfer recipient is not validated | medium | low | token |
 | [SS-039](detectors/SS-039.md) | Persistent storage read without TTL management | medium | low | storage |
 | [SS-041](detectors/SS-041.md) | Authorization check inside a loop | medium | low | authorization |
 | [SS-042](detectors/SS-042.md) | Security check unreachable on every path | low | medium | authorization |

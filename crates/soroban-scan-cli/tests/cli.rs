@@ -734,6 +734,7 @@ fn timings_are_opt_in_stderr_only_and_do_not_change_the_report() {
         "missing timing lines: {}",
         with.stderr
     );
+    assert!(with.stderr.contains("category timing: authorization"));
     assert!(with.stderr.contains(" ms (completed)"));
     assert!(!with.stdout.contains("timing:"));
 

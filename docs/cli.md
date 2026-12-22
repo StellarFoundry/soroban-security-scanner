@@ -123,7 +123,7 @@ roots in one run.
 | `--guidance` | Print labeled offline guidance for findings (see [ai.md](ai.md)). |
 | `--quiet`, `-q` | Compact output; suppresses the header. |
 | `--verbose`, `-v` | Include diagnostics (see [diagnostics.md](diagnostics.md)). |
-| `--timings` | Print per-rule wall-clock time to stderr. Presentation-only: never appears in JSON/SARIF/Markdown/GitHub output and never changes findings, ordering, fingerprints or the exit gate. |
+| `--timings` | Print per-rule and per-category wall-clock time to stderr. Presentation-only: never appears in JSON/SARIF/Markdown/GitHub output and never changes findings, ordering, fingerprints or the exit gate. |
 | `--log-level <off\|error\|warn\|info\|debug>` | Emit structured JSON log lines to stderr (default `off`). Stdout stays reserved for the report; logs never include source text, environment values, or absolute home paths. |
 | `--pager <auto\|never\|always>` | Page long terminal reports through `$PAGER` (default `auto`); never affects JSON/SARIF/Markdown/GitHub output. |
 | `--color <auto\|always\|never>` | Colorize terminal output (default `auto`). Machine formats never contain ANSI escapes. |
@@ -225,13 +225,16 @@ environment variables, secrets, and absolute home paths are never logged.
 
 ### Per-rule timings
 
-`--timings` writes one line per executed rule to stderr, sorted by rule id:
+`--timings` writes aggregate category timings followed by one line per executed
+rule to stderr. Categories are sorted by name and rules by id:
 
 ```
+category timing: authorization 0.521 ms
 timing: SS-001 0.412 ms (completed)
 timing: SS-007 2.871 ms (completed)
 ```
 
+Category times are the sum of their executed rules' elapsed times.
 The status is `completed`, `timed_out` (the rule exceeded
 `rules.time_budget_ms`), or `panicked` (isolated by the engine). Timings are
 wall-clock measurements, so they intentionally never enter machine-readable

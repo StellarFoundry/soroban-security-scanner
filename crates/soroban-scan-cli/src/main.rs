@@ -662,8 +662,9 @@ struct ScanArgs {
     #[arg(long, short = 'v')]
     verbose: bool,
 
-    /// Print per-rule elapsed time to stderr. Never appears in machine formats
-    /// and never changes findings, ordering, fingerprints or the exit gate.
+    /// Print per-rule and per-category elapsed time to stderr. Never appears in
+    /// machine formats or changes findings, ordering, fingerprints or the exit
+    /// gate.
     #[arg(long)]
     timings: bool,
 
@@ -1509,6 +1510,13 @@ fn run_scan(args: ScanArgs, registry: &RuleRegistry) -> CliResult<u8> {
         // iteration and multi-root merges. Timing is presentation-only.
         let mut timings = outcome.rule_timings.clone();
         timings.sort_by(|a, b| a.rule_id.cmp(&b.rule_id));
+        for (category, elapsed_micros) in category_timings(&timings, registry)? {
+            eprintln!(
+                "category timing: {} {:.3} ms",
+                category,
+                elapsed_micros as f64 / 1_000.0
+            );
+        }
         for timing in timings {
             eprintln!(
                 "timing: {} {:.3} ms ({})",
@@ -2750,9 +2758,119 @@ fn baseline_error(path: &Path, error: soroban_scan_core::error::ScanError) -> Cl
     CliError::Runtime(format!("{}: {error}", path.display()))
 }
 
+fn category_timings(
+    rule_timings: &[engine::RuleTiming],
+    registry: &RuleRegistry,
+) -> CliResult<Vec<(String, u128)>> {
+    let categories_by_rule: std::collections::BTreeMap<_, _> = registry
+        .metadata_sorted()
+        .into_iter()
+        .map(|metadata| {
+            (
+                metadata.id.to_string(),
+                metadata.category.as_str().to_string(),
+            )
+        })
+        .collect();
+    let mut totals = std::collections::BTreeMap::new();
+    for timing in rule_timings {
+        let category = categories_by_rule.get(&timing.rule_id).ok_or_else(|| {
+            CliError::Runtime(format!(
+                "missing metadata for timed rule {}",
+                timing.rule_id
+            ))
+        })?;
+        let elapsed = totals.entry(category.clone()).or_insert(0u128);
+        *elapsed = elapsed.saturating_add(timing.elapsed_micros);
+    }
+    Ok(totals.into_iter().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use soroban_scan_core::category::Category;
+    use soroban_scan_core::confidence::Confidence;
+    use soroban_scan_core::finding::Finding;
+    use soroban_scan_core::rule::{Rule, RuleMetadata};
+    use soroban_scan_core::severity::Severity;
+
+    struct MockRule(&'static RuleMetadata);
+
+    impl Rule for MockRule {
+        fn metadata(&self) -> &RuleMetadata {
+            self.0
+        }
+
+        fn analyze(
+            &self,
+            _ctx: &soroban_scan_core::context::AnalysisContext<'_>,
+            _out: &mut Vec<Finding>,
+        ) {
+        }
+    }
+
+    const AUTH_RULE_A: RuleMetadata = RuleMetadata {
+        id: "SS-901",
+        title: "Auth A",
+        description: "Test-only authorization rule for profile aggregation.",
+        category: Category::Authorization,
+        default_severity: Severity::Low,
+        default_confidence: Confidence::Low,
+        remediation: "Test only.",
+        references: &["https://example.com"],
+    };
+    const AUTH_RULE_B: RuleMetadata = RuleMetadata {
+        id: "SS-902",
+        title: "Auth B",
+        description: "Test-only authorization rule for profile aggregation.",
+        category: Category::Authorization,
+        default_severity: Severity::Low,
+        default_confidence: Confidence::Low,
+        remediation: "Test only.",
+        references: &["https://example.com"],
+    };
+    const TOKEN_RULE: RuleMetadata = RuleMetadata {
+        id: "SS-903",
+        title: "Token",
+        description: "Test-only token rule for profile aggregation.",
+        category: Category::Token,
+        default_severity: Severity::Low,
+        default_confidence: Confidence::Low,
+        remediation: "Test only.",
+        references: &["https://example.com"],
+    };
+
+    #[test]
+    fn category_timings_sum_mock_rules_in_stable_category_order() {
+        let mut registry = RuleRegistry::new();
+        registry.register(Box::new(MockRule(&TOKEN_RULE))).unwrap();
+        registry.register(Box::new(MockRule(&AUTH_RULE_B))).unwrap();
+        registry.register(Box::new(MockRule(&AUTH_RULE_A))).unwrap();
+
+        let timings = vec![
+            engine::RuleTiming {
+                rule_id: "SS-903".to_string(),
+                elapsed_micros: 7,
+                status: engine::RuleTimingStatus::Completed,
+            },
+            engine::RuleTiming {
+                rule_id: "SS-902".to_string(),
+                elapsed_micros: 11,
+                status: engine::RuleTimingStatus::Completed,
+            },
+            engine::RuleTiming {
+                rule_id: "SS-901".to_string(),
+                elapsed_micros: 13,
+                status: engine::RuleTimingStatus::Panicked,
+            },
+        ];
+
+        assert_eq!(
+            category_timings(&timings, &registry).unwrap(),
+            vec![("authorization".to_string(), 24), ("token".to_string(), 7)]
+        );
+    }
 
     #[test]
     fn serve_rate_limit_config_is_opt_in_and_validated() {

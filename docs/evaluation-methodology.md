@@ -1,10 +1,9 @@
 # Evaluation Methodology
 
 This page explains what the scanner's fixture checks and performance benchmarks
-measure, how to reproduce them, and what they do not establish. The scanner has
-no published aggregate precision or recall score: its current curated fixture
-suite is a regression set, not a representative labeled sample of production
-contracts.
+measure, how to reproduce them, and what they do not establish. The scanner
+publishes fixture-level precision and recall for its curated regression set;
+these are not estimates from a representative sample of production contracts.
 
 ## Detection corpus and expected findings
 
@@ -42,8 +41,7 @@ is absent.
 
 ## Precision and recall
 
-For a future explicitly labeled evaluation set, calculate metrics per rule from
-labeled fixture/rule pairs:
+Calculate metrics per rule from labeled fixture/rule pairs:
 
 - **True positive (TP):** a labeled positive fixture produces the expected
   rule's finding.
@@ -59,9 +57,12 @@ labeled fixture/rule pairs:
 Report the positive and negative sample counts with any such score, and define
 how multiple findings in one fixture are counted. Do not treat the adversarial
 `no-trigger` cases as missed vulnerabilities: they document known limits, not
-positive labels. The current test suite asserts fixture expectations and finding
-counts, but does not calculate aggregate TP/FP/FN/TN or publish a precision or
-recall number. Do not derive or claim a score from passing tests alone.
+positive labels. The rule evaluation report calculates these fixture-level
+counts and rates from each rule's `expected.json` manifest. Its overall
+precision and recall are micro-averages over the known rule/fixture pairs; rules
+with undefined denominators are represented as `null` rather than guessed.
+These are observed curated-corpus scores, not statistically representative
+estimates of production precision or recall.
 
 ## Performance benchmarks
 

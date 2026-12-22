@@ -1,6 +1,8 @@
 //! SS-044: cross-contract address argument without validation.
 
-use crate::analysis::taint::{address_argument_flows, is_privileged_address_call, TaintPath};
+use crate::analysis::taint::{
+    address_argument_flows, is_privileged_address_call, is_transfer_recipient_sink, TaintPath,
+};
 use crate::category::Category;
 use crate::confidence::Confidence;
 use crate::context::AnalysisContext;
@@ -69,6 +71,9 @@ impl Rule for UnvalidatedCrossContractAddress {
                     if matches!(flow.path, TaintPath::Unknown { .. }) {
                         continue;
                     }
+                    if is_transfer_recipient_sink(&flow.sink) {
+                        continue;
+                    }
                     let index = flow.sink.argument.map(|argument| argument + 1).unwrap_or(0);
                     let location =
                         location_for(ctx, source, flow.sink.span.line, flow.sink.span.column);
@@ -93,7 +98,27 @@ mod tests {
     use crate::rules::test_support::scan_rule;
 
     #[test]
-    fn flags_caller_controlled_recipient() {
+    fn flags_caller_controlled_privileged_address() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl Vault {
+                pub fn payout(env: Env, token_id: Address, spender: Address, amount: i128, expiration_ledger: u32) {
+                    let client = token::Client::new(&env, &token_id);
+                    client.approve(&env.current_contract_address(), &spender, &amount, &expiration_ledger);
+                }
+            }
+            "#,
+            Box::new(UnvalidatedCrossContractAddress),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-044");
+        assert!(findings[0].evidence.contains("spender"));
+        assert!(findings[0].evidence.contains("approve"));
+    }
+
+    #[test]
+    fn leaves_transfer_recipients_to_the_specific_rule() {
         let findings = scan_rule(
             r#"
             #[contractimpl]
@@ -106,10 +131,7 @@ mod tests {
             "#,
             Box::new(UnvalidatedCrossContractAddress),
         );
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].rule_id, "SS-044");
-        assert!(findings[0].evidence.contains("to"));
-        assert!(findings[0].evidence.contains("transfer"));
+        assert!(findings.is_empty(), "got: {findings:#?}");
     }
 
     #[test]

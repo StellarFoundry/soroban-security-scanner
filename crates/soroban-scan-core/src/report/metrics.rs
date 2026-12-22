@@ -21,14 +21,14 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::config::ScanConfig;
 use crate::engine::{self, RuleTimingStatus, ScanOutcome};
 use crate::registry::RuleRegistry;
 
 /// Version of the rule evaluation metrics contract.
-pub const METRICS_SCHEMA_VERSION: &str = "1";
+pub const METRICS_SCHEMA_VERSION: &str = "2";
 
 /// A fixture used to evaluate one rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,8 +104,36 @@ pub struct MetricsTotals {
     pub runtime_micros: u64,
 }
 
+impl MetricsTotals {
+    /// Micro-averaged fixture-level precision, when its denominator exists.
+    pub fn precision(&self) -> Option<f64> {
+        rate(
+            self.true_positives,
+            self.true_positives + self.false_positives,
+        )
+    }
+
+    /// Micro-averaged fixture-level recall, when its denominator exists.
+    pub fn recall(&self) -> Option<f64> {
+        rate(
+            self.true_positives,
+            self.true_positives + self.false_negatives,
+        )
+    }
+
+    /// Number of positive rule/fixture pairs represented in the totals.
+    pub fn positive_fixtures(&self) -> usize {
+        self.true_positives + self.false_negatives
+    }
+
+    /// Number of negative rule/fixture pairs represented in the totals.
+    pub fn negative_fixtures(&self) -> usize {
+        self.true_negatives + self.false_positives
+    }
+}
+
 /// A deterministic, machine-readable rule evaluation report.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct MetricsReport {
     /// Metrics contract version.
     pub schema_version: String,
@@ -143,25 +171,118 @@ impl MetricsReport {
     }
 }
 
+#[derive(Serialize)]
+struct MetricsReportView<'a> {
+    schema_version: &'a str,
+    tool: &'a str,
+    corpus: &'a str,
+    rules: Vec<RuleMetricsView<'a>>,
+    totals: MetricsTotalsView,
+}
+
+#[derive(Serialize)]
+struct RuleMetricsView<'a> {
+    rule_id: &'a str,
+    title: &'a str,
+    category: &'a str,
+    findings: usize,
+    true_positives: usize,
+    false_positives: usize,
+    false_negatives: usize,
+    true_negatives: usize,
+    positive_fixtures: usize,
+    negative_fixtures: usize,
+    ambiguous_fixtures: usize,
+    precision: Option<f64>,
+    recall: Option<f64>,
+    runtime_micros: u64,
+    status: &'a str,
+}
+
+#[derive(Serialize)]
+struct MetricsTotalsView {
+    rules: usize,
+    findings: usize,
+    true_positives: usize,
+    false_positives: usize,
+    false_negatives: usize,
+    true_negatives: usize,
+    positive_fixtures: usize,
+    negative_fixtures: usize,
+    ambiguous_fixtures: usize,
+    precision: Option<f64>,
+    recall: Option<f64>,
+    runtime_micros: u64,
+}
+
+impl Serialize for MetricsReport {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let view = MetricsReportView {
+            schema_version: &self.schema_version,
+            tool: &self.tool,
+            corpus: &self.corpus,
+            rules: self
+                .rules
+                .iter()
+                .map(|rule| RuleMetricsView {
+                    rule_id: &rule.rule_id,
+                    title: &rule.title,
+                    category: &rule.category,
+                    findings: rule.findings,
+                    true_positives: rule.true_positives,
+                    false_positives: rule.false_positives,
+                    false_negatives: rule.false_negatives,
+                    true_negatives: rule.true_negatives,
+                    positive_fixtures: rule.positive_fixtures,
+                    negative_fixtures: rule.negative_fixtures,
+                    ambiguous_fixtures: rule.ambiguous_fixtures,
+                    precision: rule.precision(),
+                    recall: rule.recall(),
+                    runtime_micros: rule.runtime_micros,
+                    status: &rule.status,
+                })
+                .collect(),
+            totals: MetricsTotalsView {
+                rules: self.totals.rules,
+                findings: self.totals.findings,
+                true_positives: self.totals.true_positives,
+                false_positives: self.totals.false_positives,
+                false_negatives: self.totals.false_negatives,
+                true_negatives: self.totals.true_negatives,
+                positive_fixtures: self.totals.positive_fixtures(),
+                negative_fixtures: self.totals.negative_fixtures(),
+                ambiguous_fixtures: self.totals.ambiguous_fixtures,
+                precision: self.totals.precision(),
+                recall: self.totals.recall(),
+                runtime_micros: self.totals.runtime_micros,
+            },
+        };
+        view.serialize(serializer)
+    }
+}
+
+fn rate(numerator: usize, denominator: usize) -> Option<f64> {
+    (denominator > 0).then(|| numerator as f64 / denominator as f64)
+}
+
 impl RuleMetrics {
     /// Precision at fixture level, when a denominator exists.
     pub fn precision(&self) -> Option<f64> {
-        let denominator = self.true_positives + self.false_positives;
-        if denominator == 0 {
-            None
-        } else {
-            Some(self.true_positives as f64 / denominator as f64)
-        }
+        rate(
+            self.true_positives,
+            self.true_positives + self.false_positives,
+        )
     }
 
     /// Recall at fixture level, when a denominator exists.
     pub fn recall(&self) -> Option<f64> {
-        let denominator = self.true_positives + self.false_negatives;
-        if denominator == 0 {
-            None
-        } else {
-            Some(self.true_positives as f64 / denominator as f64)
-        }
+        rate(
+            self.true_positives,
+            self.true_positives + self.false_negatives,
+        )
     }
 }
 
@@ -429,14 +550,14 @@ pub fn render_markdown(report: &MetricsReport) -> String {
     );
 
     out.push_str(
-        "| Rule | Findings | TP | FP | FN | TN | Positive | Negative | Ambiguous | Runtime (µs) | Status |\n",
+        "| Rule | Findings | TP | FP | FN | TN | Positive | Negative | Ambiguous | Precision | Recall | Runtime (µs) | Status |\n",
     );
     out.push_str(
-        "| ---- | -------- | -- | -- | -- | -- | -------- | -------- | --------- | ------------ | ------ |\n",
+        "| ---- | -------- | -- | -- | -- | -- | -------- | -------- | --------- | --------- | ------ | ------------ | ------ |\n",
     );
     for rule in &report.rules {
         out.push_str(&format!(
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
             super::escape_markdown(&rule.rule_id),
             rule.findings,
             rule.true_positives,
@@ -446,22 +567,32 @@ pub fn render_markdown(report: &MetricsReport) -> String {
             rule.positive_fixtures,
             rule.negative_fixtures,
             rule.ambiguous_fixtures,
+            format_rate(rule.precision()),
+            format_rate(rule.recall()),
             rule.runtime_micros,
             super::escape_markdown(&rule.status)
         ));
     }
 
     out.push_str(&format!(
-        "| **Total** | {} | {} | {} | {} | {} | | | {} | {} | |\n",
+        "| **Total** | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | |\n",
         report.totals.findings,
         report.totals.true_positives,
         report.totals.false_positives,
         report.totals.false_negatives,
         report.totals.true_negatives,
+        report.totals.positive_fixtures(),
+        report.totals.negative_fixtures(),
         report.totals.ambiguous_fixtures,
+        format_rate(report.totals.precision()),
+        format_rate(report.totals.recall()),
         report.totals.runtime_micros
     ));
     out
+}
+
+fn format_rate(value: Option<f64>) -> String {
+    value.map_or_else(|| "n/a".to_string(), |rate| format!("{rate:.6}"))
 }
 
 #[cfg(test)]
@@ -510,6 +641,11 @@ mod tests {
         assert_eq!(report.totals.findings, 5);
         assert_eq!(report.totals.false_positives, 1);
         assert_eq!(report.totals.true_positives, 3);
+        assert_eq!(report.totals.positive_fixtures(), 3);
+        assert_eq!(report.totals.negative_fixtures(), 4);
+        assert_eq!(report.totals.precision(), Some(0.75));
+        assert_eq!(report.totals.recall(), Some(1.0));
+        assert_eq!(report.rules[0].precision(), Some(2.0 / 3.0));
     }
 
     #[test]
@@ -521,6 +657,11 @@ mod tests {
         let no_positives = rule("SS-002", 0, 0, 0, 0, 3);
         assert_eq!(no_positives.precision(), None);
         assert_eq!(no_positives.recall(), None);
+        let report = MetricsReport::new("fixtures/corpus", vec![no_positives]);
+        assert_eq!(report.rules[0].precision(), None);
+        assert_eq!(report.rules[0].recall(), None);
+        assert_eq!(report.totals.precision(), None);
+        assert_eq!(report.totals.recall(), None);
     }
 
     #[test]
