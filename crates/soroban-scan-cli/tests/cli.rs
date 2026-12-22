@@ -2755,6 +2755,56 @@ fn artifact_name_uses_the_documented_scheme() {
 }
 
 #[test]
+fn artifact_name_accepts_every_documented_format() {
+    for (format, extension) in [
+        ("json", "json"),
+        ("sarif", "sarif"),
+        ("html", "html"),
+        ("md", "md"),
+        ("txt", "txt"),
+        ("xml", "xml"),
+    ] {
+        let out = run(&[
+            "artifact-name",
+            "--project",
+            "vault",
+            "--commit",
+            "abcdef12345678",
+            "--timestamp",
+            "2024-03-01T10:20:30Z",
+            "--format",
+            format,
+        ]);
+        assert_eq!(out.code, 0, "{format}: {}", out.stderr);
+        assert_eq!(
+            out.stdout.trim(),
+            format!("vault-abcdef1-20240301T102030Z.{extension}"),
+            "format {format}"
+        );
+    }
+}
+
+#[test]
+fn artifact_name_help_lists_only_documented_formats() {
+    let out = run(&["artifact-name", "--help"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    for format in ["json", "sarif", "html", "md", "txt", "xml"] {
+        assert!(
+            out.stdout.contains(format),
+            "help must document format `{format}`: {}",
+            out.stdout
+        );
+    }
+    for hidden in ["markdown", "github"] {
+        assert!(
+            !out.stdout.contains(hidden),
+            "help must not advertise legacy format `{hidden}`: {}",
+            out.stdout
+        );
+    }
+}
+
+#[test]
 fn compare_reports_counts_and_lists_findings() {
     let before = fixture("reports/comparison-before.json");
     let after = fixture("reports/comparison-after.json");

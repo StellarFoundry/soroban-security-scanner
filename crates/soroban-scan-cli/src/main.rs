@@ -209,6 +209,35 @@ impl From<FormatArg> for OutputFormat {
     }
 }
 
+/// Argument value for `artifact-name --format`.
+///
+/// The visible values are the documented artifact extensions. Legacy names
+/// accepted by other commands remain hidden aliases for backward compatibility.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum ArtifactFormatArg {
+    Json,
+    Sarif,
+    Html,
+    #[value(name = "md", alias = "markdown")]
+    Md,
+    #[value(name = "txt", alias = "terminal", alias = "github")]
+    Txt,
+    Xml,
+}
+
+impl From<ArtifactFormatArg> for OutputFormat {
+    fn from(value: ArtifactFormatArg) -> Self {
+        match value {
+            ArtifactFormatArg::Json => OutputFormat::Json,
+            ArtifactFormatArg::Sarif => OutputFormat::Sarif,
+            ArtifactFormatArg::Html => OutputFormat::Html,
+            ArtifactFormatArg::Md => OutputFormat::Markdown,
+            ArtifactFormatArg::Txt => OutputFormat::Terminal,
+            ArtifactFormatArg::Xml => OutputFormat::Junit,
+        }
+    }
+}
+
 /// Argument value for `--color`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum ColorArg {
@@ -741,9 +770,9 @@ struct ArtifactNameArgs {
     #[arg(long, value_name = "UTC")]
     timestamp: Option<String>,
 
-    /// Report format; controls the file extension.
-    #[arg(long, value_enum, default_value_t = FormatArg::Json)]
-    format: FormatArg,
+    /// Report format; selects the extension (`json`, `sarif`, `html`, `md`, `txt`, `xml`).
+    #[arg(long, value_enum, default_value_t = ArtifactFormatArg::Json)]
+    format: ArtifactFormatArg,
 }
 
 #[derive(Debug, Args)]
