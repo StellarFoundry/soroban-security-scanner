@@ -353,7 +353,10 @@ pub fn select(projects: &[String], filter: &ScopeFilter) -> Result<ProjectScope,
     if let Some(changed) = &filter.changed_files {
         let mut owners = BTreeSet::new();
         for path in changed {
-            match owner_of(&projects, path) {
+            let Some(path) = normalize_changed_path(path)? else {
+                continue;
+            };
+            match owner_of(&projects, &path) {
                 Some(owner) => {
                     owners.insert(owner.clone());
                 }
@@ -595,6 +598,35 @@ mod tests {
         assert!(scope
             .describe()
             .contains("1 changed file(s) are outside every project"));
+    }
+
+    #[test]
+    fn changed_files_are_normalized_before_owner_lookup() {
+        let filter = ScopeFilter {
+            changed_files: Some(strings(&[
+                "./contracts/token/src/lib.rs",
+                "tools\\gen\\src\\main.rs",
+            ])),
+            ..ScopeFilter::default()
+        };
+        let scope = select(&monorepo(), &filter).unwrap();
+        assert_eq!(scope.roots, strings(&["contracts/token", "tools/gen"]));
+        assert_eq!(scope.unowned_changes, 0);
+    }
+
+    #[test]
+    fn equivalent_changed_path_spellings_resolve_to_same_owner() {
+        let filter = ScopeFilter {
+            changed_files: Some(strings(&[
+                "contracts/vault/adapter/src/lib.rs",
+                "./contracts/vault/adapter/src/lib.rs",
+                "contracts\\vault\\adapter\\src\\lib.rs",
+            ])),
+            ..ScopeFilter::default()
+        };
+        let scope = select(&monorepo(), &filter).unwrap();
+        assert_eq!(scope.roots, strings(&["contracts/vault/adapter"]));
+        assert_eq!(scope.unowned_changes, 0);
     }
 
     #[test]
