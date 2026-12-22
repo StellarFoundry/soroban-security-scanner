@@ -55,8 +55,9 @@ pub struct ImportMap {
 impl ImportMap {
     /// Builds a map from every `use` item in a parsed file.
     ///
-    /// Imports inside inline `mod` blocks are included; imports in other files
-    /// are not, because analysis is per-file and explicitly syntactic.
+    /// Imports inside inline `mod` blocks, function and method bodies, and
+    /// other block statements are included; imports in other files are not,
+    /// because analysis is per-file and explicitly syntactic.
     pub fn from_file(file: &syn::File) -> Self {
         let mut map = ImportMap::default();
         map.collect_items(&file.items);
@@ -121,18 +122,90 @@ impl ImportMap {
 
     fn collect_items(&mut self, items: &[syn::Item]) {
         for item in items {
-            match item {
-                syn::Item::Use(item_use) => {
-                    let mut prefix = Vec::new();
-                    self.collect_tree(&item_use.tree, &mut prefix);
+            self.collect_item(item);
+        }
+    }
+
+    fn collect_item(&mut self, item: &syn::Item) {
+        match item {
+            syn::Item::Use(item_use) => {
+                let mut prefix = Vec::new();
+                self.collect_tree(&item_use.tree, &mut prefix);
+            }
+            syn::Item::Mod(item_mod) => {
+                if let Some((_, nested)) = &item_mod.content {
+                    self.collect_items(nested);
                 }
-                syn::Item::Mod(item_mod) => {
-                    if let Some((_, nested)) = &item_mod.content {
-                        self.collect_items(nested);
+            }
+            syn::Item::Fn(item_fn) => {
+                self.collect_block(&item_fn.block);
+            }
+            syn::Item::Impl(item_impl) => {
+                self.collect_impl_items(&item_impl.items);
+            }
+            syn::Item::Trait(item_trait) => {
+                self.collect_trait_items(&item_trait.items);
+            }
+            _ => {}
+        }
+    }
+
+    fn collect_impl_items(&mut self, items: &[syn::ImplItem]) {
+        for item in items {
+            if let syn::ImplItem::Fn(method) = item {
+                self.collect_block(&method.block);
+            }
+        }
+    }
+
+    fn collect_trait_items(&mut self, items: &[syn::TraitItem]) {
+        for item in items {
+            if let syn::TraitItem::Fn(method) = item {
+                if let Some(block) = &method.default {
+                    self.collect_block(block);
+                }
+            }
+        }
+    }
+
+    fn collect_block(&mut self, block: &syn::Block) {
+        for stmt in &block.stmts {
+            match stmt {
+                syn::Stmt::Item(item) => self.collect_item(item),
+                syn::Stmt::Local(local) => {
+                    if let Some(init) = &local.init {
+                        self.collect_expr(&init.expr);
                     }
                 }
-                _ => {}
+                syn::Stmt::Expr(expr, _) => self.collect_expr(expr),
+                syn::Stmt::Macro(_) => {}
             }
+        }
+    }
+
+    fn collect_expr(&mut self, expr: &syn::Expr) {
+        match expr {
+            syn::Expr::Block(block) => self.collect_block(&block.block),
+            syn::Expr::Async(async_expr) => self.collect_block(&async_expr.block),
+            syn::Expr::Unsafe(unsafe_expr) => self.collect_block(&unsafe_expr.block),
+            syn::Expr::If(if_expr) => {
+                self.collect_block(&if_expr.then_branch);
+                if let Some((_, else_branch)) = &if_expr.else_branch {
+                    self.collect_expr(else_branch);
+                }
+            }
+            syn::Expr::TryBlock(try_block) => self.collect_block(&try_block.block),
+            syn::Expr::Loop(loop_expr) => self.collect_block(&loop_expr.body),
+            syn::Expr::While(while_expr) => self.collect_block(&while_expr.body),
+            syn::Expr::ForLoop(for_expr) => self.collect_block(&for_expr.body),
+            syn::Expr::Match(match_expr) => {
+                for arm in &match_expr.arms {
+                    self.collect_expr(&arm.body);
+                }
+            }
+            syn::Expr::Closure(closure) => self.collect_expr(&closure.body),
+            syn::Expr::Try(try_expr) => self.collect_expr(&try_expr.expr),
+            _ => {}
         }
     }
 
@@ -340,6 +413,17 @@ mod tests {
     #[test]
     fn imports_inside_inline_modules_are_collected() {
         let map = imports("mod inner {\n    use soroban_sdk::token::Client as Token;\n}");
+        assert_eq!(
+            map.resolve("Token"),
+            Resolution::Resolved("soroban_sdk::token::Client".to_string())
+        );
+    }
+
+    #[test]
+    fn imports_inside_function_bodies_are_collected() {
+        let map = imports(
+            "fn f() {\n    use soroban_sdk::token::Client as Token;\n    let _ = Token::new;\n}",
+        );
         assert_eq!(
             map.resolve("Token"),
             Resolution::Resolved("soroban_sdk::token::Client".to_string())
