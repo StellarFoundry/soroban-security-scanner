@@ -7,13 +7,13 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::manifest::PackManifest;
+use super::manifest::{PackManifest, MAX_PACK_MANIFEST_BYTES};
 
 /// Current schema version for a registry index.
 pub const PACK_REGISTRY_SCHEMA_VERSION: u32 = 1;
 pub const MAX_REGISTRY_BYTES: usize = 1024 * 1024;
-/// Maximum size of a pack manifest read while validating an index entry (10 MiB).
-pub const MAX_REGISTRY_MANIFEST_BYTES: usize = 10 * 1024 * 1024;
+/// Maximum size of a pack manifest read while validating an index entry.
+pub const MAX_REGISTRY_MANIFEST_BYTES: usize = MAX_PACK_MANIFEST_BYTES;
 
 /// Validated local index. Loading never contacts a network or executes pack code.
 #[derive(Debug, Clone, PartialEq, Eq)]

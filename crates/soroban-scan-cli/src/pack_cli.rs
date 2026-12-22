@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use soroban_scan_core::pack::{
     sha256_checksum, PackManifest, PackRegistry, PackRegistryEntry, MAX_PACK_MANIFEST_BYTES,
+    MAX_PACK_SIGNATURE_SIZE,
 };
 
 use super::{CliError, CliResult, PackArgs, PackCommand, EXIT_SUCCESS};
@@ -19,7 +20,7 @@ use super::{CliError, CliResult, PackArgs, PackCommand, EXIT_SUCCESS};
 /// Upper bound on installed packs, so the lockfile and listing stay bounded.
 const MAX_INSTALLED_PACKS: usize = 256;
 /// Detached signatures are capped like the verifier caps them.
-const MAX_SIGNATURE_BYTES: usize = 16 * 1024;
+const MAX_SIGNATURE_BYTES: usize = MAX_PACK_SIGNATURE_SIZE;
 
 static NEXT_TEMP: AtomicUsize = AtomicUsize::new(0);
 

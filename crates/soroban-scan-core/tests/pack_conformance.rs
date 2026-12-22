@@ -243,6 +243,79 @@ fn oversized_manifest_is_rejected() {
 }
 
 #[test]
+fn manifest_and_signature_limits_are_shared_across_components() {
+    assert_eq!(
+        soroban_scan_core::pack::MAX_PACK_MANIFEST_SIZE,
+        soroban_scan_core::pack::MAX_PACK_MANIFEST_BYTES
+    );
+    assert_eq!(
+        soroban_scan_core::pack::MAX_PACK_SIGNATURE_SIZE,
+        soroban_scan_core::pack::MAX_PACK_SIGNATURE_BYTES
+    );
+    assert_eq!(
+        soroban_scan_core::pack::MAX_PACK_MANIFEST_BYTES,
+        10 * 1024 * 1024
+    );
+    assert_eq!(soroban_scan_core::pack::MAX_PACK_SIGNATURE_BYTES, 16 * 1024);
+}
+
+#[test]
+fn oversized_signature_is_rejected_by_loader_and_verifier() {
+    let (keyring, sk_active) = setup_test_keyring();
+    let dir = temp_dir("oversized-sig");
+    let manifest = include_str!("../../../fixtures/rule-packs/sample/pack.toml");
+    std::fs::write(dir.join("pack.toml"), manifest).unwrap();
+    std::fs::write(
+        dir.join("pack.sig"),
+        vec![b'x'; soroban_scan_core::pack::MAX_PACK_SIGNATURE_BYTES + 1],
+    )
+    .unwrap();
+
+    let loader_err = PackLoader::load_dir(&dir, &keyring, VerificationPolicy::AllowUnsigned)
+        .expect_err("oversized signature must be rejected by loader");
+    assert!(
+        matches!(
+            loader_err,
+            PackLoadError::PayloadTooLarge { max_bytes, .. }
+                if max_bytes == soroban_scan_core::pack::MAX_PACK_SIGNATURE_BYTES
+        ),
+        "unexpected loader error: {loader_err:?}"
+    );
+
+    let verify_err = soroban_scan_core::pack::PackVerifier::verify_pack_dir(
+        &dir,
+        &keyring,
+        VerificationPolicy::AllowUnsigned,
+    )
+    .expect_err("oversized signature must be rejected by verifier");
+    assert!(
+        matches!(verify_err, PackVerificationError::MalformedSignature(_)),
+        "unexpected verifier error: {verify_err:?}"
+    );
+    assert!(
+        verify_err.to_string().contains("exceeds"),
+        "unexpected verifier message: {verify_err}"
+    );
+
+    let oversized_manifest = vec![b'#'; soroban_scan_core::pack::MAX_PACK_MANIFEST_BYTES + 1];
+    let verify_manifest_err = soroban_scan_core::pack::PackVerifier::verify(
+        &oversized_manifest,
+        None,
+        &keyring,
+        VerificationPolicy::AllowUnsigned,
+    )
+    .expect_err("oversized manifest must be rejected by verifier");
+    assert!(
+        verify_manifest_err.to_string().contains("exceeds"),
+        "unexpected verifier error: {verify_manifest_err}"
+    );
+
+    // Keep key used so setup is realistic (signed packs still verify elsewhere).
+    let _ = sk_active;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn duplicate_rule_ids_are_rejected() {
     let (keyring, sk_active) = setup_test_keyring();
     let dir = temp_dir("dup-rules");

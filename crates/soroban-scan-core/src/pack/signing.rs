@@ -23,11 +23,11 @@ use std::path::Path;
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
-use super::manifest::PackManifest;
+use super::manifest::{PackManifest, MAX_PACK_MANIFEST_BYTES, MAX_PACK_SIGNATURE_BYTES};
 
-/// Maximum allowed pack file size for verification (10 MiB) to prevent DoS.
-pub const MAX_VERIFY_PAYLOAD_SIZE: usize = 10 * 1024 * 1024;
-const MAX_SIGNATURE_FILE_SIZE: usize = 16 * 1024;
+/// Maximum allowed pack file size for verification to prevent DoS.
+pub const MAX_VERIFY_PAYLOAD_SIZE: usize = MAX_PACK_MANIFEST_BYTES;
+const MAX_SIGNATURE_FILE_SIZE: usize = MAX_PACK_SIGNATURE_BYTES;
 
 /// Supported signature algorithms.
 pub const ALGORITHM_ED25519: &str = "ed25519";
@@ -375,9 +375,9 @@ impl PackVerifier {
                 .read_to_end(&mut signature_payload)
                 .map_err(|error| PackVerificationError::Io(error.to_string()))?;
             if signature_payload.len() > MAX_SIGNATURE_FILE_SIZE {
-                return Err(PackVerificationError::MalformedSignature(
-                    "signature file exceeds the 16384-byte limit".to_string(),
-                ));
+                return Err(PackVerificationError::MalformedSignature(format!(
+                    "signature file exceeds the {MAX_SIGNATURE_FILE_SIZE}-byte limit"
+                )));
             }
             let sig_text = String::from_utf8(signature_payload)
                 .map_err(|error| PackVerificationError::MalformedSignature(error.to_string()))?;

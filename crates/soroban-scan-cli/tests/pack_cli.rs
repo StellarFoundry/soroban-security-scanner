@@ -374,3 +374,47 @@ fn rejects_duplicate_and_invalid_manifests() {
     cleanup(&store);
     cleanup(source.parent().unwrap());
 }
+
+#[test]
+fn install_with_oversized_signature_is_rejected() {
+    let source = pack_dir("alpha-pack", "0.1.0");
+    std::fs::write(source.join("pack.sig"), vec![b'x'; 16 * 1024 + 1]).unwrap();
+    let store = store_for("oversized-sig");
+    cleanup(&store);
+
+    let failed = run(&[
+        "pack",
+        "--dir",
+        store.to_str().unwrap(),
+        "install",
+        source.to_str().unwrap(),
+    ]);
+    assert_ne!(failed.code, 0);
+    assert!(failed.stderr.contains("exceeds"));
+    assert!(!store.join("packs/alpha-pack").exists());
+
+    cleanup(&store);
+    cleanup(source.parent().unwrap());
+}
+
+#[test]
+fn install_with_oversized_manifest_is_rejected() {
+    let source = pack_dir("alpha-pack", "0.1.0");
+    std::fs::write(source.join("pack.toml"), vec![b'#'; 10 * 1024 * 1024 + 1]).unwrap();
+    let store = store_for("oversized-manifest");
+    cleanup(&store);
+
+    let failed = run(&[
+        "pack",
+        "--dir",
+        store.to_str().unwrap(),
+        "install",
+        source.to_str().unwrap(),
+    ]);
+    assert_ne!(failed.code, 0);
+    assert!(failed.stderr.contains("exceeds"));
+    assert!(!store.join("packs/alpha-pack").exists());
+
+    cleanup(&store);
+    cleanup(source.parent().unwrap());
+}

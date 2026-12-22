@@ -76,7 +76,7 @@ cargo test -p soroban-scan-core --test pack_manifest
 schema, versions, identifiers, unique IDs and capabilities, and checksums.
 `check_compatibility` additionally checks a scanner's version against the
 inclusive min/max bounds and confirms it provides each required capability.
-Manifest input is capped at 10 MiB before TOML parsing. Detached signature files are capped at 16 KiB.
+Manifest input is capped at 10 MiB (`MAX_PACK_MANIFEST_BYTES`, shared by manifest parsing, loader, registry, verifier, and CLI). Detached signature files are capped at 16 KiB (`MAX_PACK_SIGNATURE_BYTES`, shared by loader, verifier, and CLI).
 
 ### Rule checksums
 
@@ -173,7 +173,7 @@ If a private key is leaked or compromised:
 ## Security considerations
 
 - **Offline operation**: Verification runs entirely offline without network requests or external authority queries.
-- **Bounded execution**: Manifest and payload sizes are capped (1 MiB for `pack.toml`, 64 KiB for `pack.sig`, 256 KiB for `conformance.toml`, max 256 rules) to prevent resource exhaustion attacks. Conformance targets are canonicalized under the canonical pack directory, and symlinks in any path component (including intermediate directories) or path-escaping targets are rejected.
+- **Bounded execution**: Manifest and payload sizes are capped (10 MiB for `pack.toml`, 16 KiB for `pack.sig`, 256 KiB for `conformance.toml`, max 256 rules) to prevent resource exhaustion attacks. Conformance targets are canonicalized under the canonical pack directory, and symlinks in any path component (including intermediate directories) or path-escaping targets are rejected.
 - **Zero secrets**: The scanner only reads and stores public keys. Private signing keys are never required or retained by the scanner.
 
 ## Safe loading and conformance tests
