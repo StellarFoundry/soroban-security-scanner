@@ -22,6 +22,8 @@ declines to act on it.
 | Cast target | The type after `as` | `let _ = value as Target;` |
 | Built-in and Soroban SDK name | Known without an import | `Env`, `Address`, `Option<u32>`, `u256` |
 | File-local type declaration | Known by name in the same file, including inline modules | `struct Local;` |
+| Enum variant | Recorded with its unit, tuple, or struct payload types | `enum Action { Ping, Transfer(Address, i128) }` |
+| Match arm | Pattern linked to a resolved enum variant and binding types | `Action::Transfer(to, amount) => ...` |
 | Conventional generic name | Known by convention | `T`, `K`, `V`, `T0` |
 | Qualified path | Known when its root is `crate`, `self`, `super`, `std`, `core`, or `alloc` | `crate::Local` |
 | Explicit import | Resolved through the file's `use` items | `use crate::token::Client as Token;` |
@@ -173,6 +175,36 @@ The operand origin is classified separately:
 a qualified path (`&u32`, `std::primitive::u64`). `usize` and `isize` are
 treated as 64-bit, the Soroban host width. Soroban's `u256` and `i256` are
 included. Other types return `None`.
+
+## Enum variants and match arms
+
+`analysis::type_env::TypeEnvironment` also collects enum declarations and match
+arms from the same file. Each enum records its variants in declaration order:
+
+- Unit variants (`Ping`) have `VariantKind::Unit`.
+- Tuple variants (`Transfer(Address, i128)`) carry their written field types.
+- Struct variants (`SetLimit { admin: Address, limit: i128 }`) carry named fields
+  with written types.
+
+For each `match` expression the environment records an arm per pattern. The
+scrutinee type comes from a visible parameter or typed local; it is never
+inferred from an initializer. An arm pattern is linked to an enum variant only
+when both the enum and variant are declared in the file and the payload shape
+matches:
+
+- The scrutinee names a file-local enum, or the pattern itself qualifier names
+  a uniquely declared enum (`Action::Transfer(..)`).
+- A pattern over a known non-enum scrutinee, a missing variant, a conflicting
+  qualifier, an `|` or-pattern, a literal, or a bare binding stays
+  `ArmPattern::Unknown` rather than guessing a variant.
+- Wildcards stay `ArmPattern::Wildcard`.
+- Tuple and struct bindings take the written payload types of the matched
+  variant. Bindings inside nested or otherwise unresolved patterns stay
+  `TypeInfo::Unknown`, and their types are recorded in the environment for
+  lookups inside the arm without shadowing outer declarations beyond it.
+
+Duplicate enum names in one file make `enum_info` ambiguous and return `None`.
+Name resolution remains per file and never follows another module or import.
 
 ## Generic handling
 
