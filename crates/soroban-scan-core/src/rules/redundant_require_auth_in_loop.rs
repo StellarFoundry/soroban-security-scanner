@@ -79,6 +79,26 @@ impl<'ast> Visit<'ast> for AuthInLoopVisitor {
         }
         visit::visit_expr_method_call(self, node);
     }
+
+    fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+        if self.loop_depth > 0 {
+            if let syn::Expr::Path(path) = &*node.func {
+                if let Some(segment) = path.path.segments.last() {
+                    let name = segment.ident.to_string();
+                    if name == "require_auth" || name == "require_auth_for_args" {
+                        let start = node.span().start();
+                        self.calls.push((
+                            start.line,
+                            start.column + 1,
+                            name,
+                            truncate(&node.to_token_stream().to_string(), 160),
+                        ));
+                    }
+                }
+            }
+        }
+        visit::visit_expr_call(self, node);
+    }
 }
 
 impl Rule for RedundantRequireAuthInLoop {
@@ -167,6 +187,66 @@ mod tests {
             Box::new(RedundantRequireAuthInLoop),
         );
         assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn flags_ufcs_and_method_calls_inside_the_same_loop() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn pay(env: Env, admin: Address, recipients: Vec<Address>) {
+                    for recipient in recipients {
+                        Address::require_auth(&admin);
+                        recipient.require_auth();
+                    }
+                }
+            }
+            "#,
+            Box::new(RedundantRequireAuthInLoop),
+        );
+        assert_eq!(findings.len(), 2);
+        assert!(findings.iter().all(|finding| finding.rule_id == "SS-032"));
+        assert!(findings
+            .iter()
+            .any(|finding| finding.evidence.contains("Address :: require_auth")));
+    }
+
+    #[test]
+    fn flags_ufcs_require_auth_for_args_inside_while_loop() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn approve(env: Env, admin: Address, args: Vec<Val>, mut remaining: u32) {
+                    while remaining > 0 {
+                        Address::require_auth_for_args(&admin, args.clone());
+                        remaining -= 1;
+                    }
+                }
+            }
+            "#,
+            Box::new(RedundantRequireAuthInLoop),
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].evidence.contains("require_auth_for_args"));
+        assert!(findings[0].evidence.contains("inside a loop"));
+    }
+
+    #[test]
+    fn does_not_flag_ufcs_authorization_outside_a_loop() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, admin: Address) {
+                    Address::require_auth(&admin);
+                }
+            }
+            "#,
+            Box::new(RedundantRequireAuthInLoop),
+        );
+        assert!(findings.is_empty());
     }
 
     #[test]
