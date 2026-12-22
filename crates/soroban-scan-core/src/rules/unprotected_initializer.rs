@@ -61,6 +61,9 @@ impl Rule for UnprotectedInitializer {
                     continue;
                 }
                 let facts = ctx.helper_facts_for_function(source, &func);
+                if facts.has_ambiguous_calls() {
+                    continue;
+                }
                 // Authorization indicates a guard; otherwise require a storage
                 // existence read on the written key before the first write.
                 if facts.has_require_auth() {

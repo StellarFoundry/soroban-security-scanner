@@ -299,6 +299,9 @@ pub enum DiagnosticCode {
     /// A taint flow could not be established or may be incomplete.
     #[serde(rename = "TAINT-001")]
     TaintIncomplete,
+    /// An intra-file helper edge is unresolved, ambiguous, or truncated.
+    #[serde(rename = "CALL-001")]
+    CallGraphIncomplete,
 }
 
 impl DiagnosticCode {
@@ -338,6 +341,7 @@ impl DiagnosticCode {
             DiagnosticCode::CfgTruncated => "CFG-001",
             DiagnosticCode::CfgUnmodelled => "CFG-002",
             DiagnosticCode::TaintIncomplete => "TAINT-001",
+            DiagnosticCode::CallGraphIncomplete => "CALL-001",
         }
     }
 }

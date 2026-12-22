@@ -185,7 +185,7 @@
     "files_skipped": 0,
     "rules_run": 47,
     "rules_skipped": 0,
-    "findings_raw": 408,
+    "findings_raw": 407,
     "findings_rejected": 0,
     "suppressions_detected": 0,
     "findings_suppressed": 0,
@@ -203,7 +203,7 @@
       "cross-contract": 95,
       "dependencies": 3,
       "error-handling": 31,
-      "events": 23,
+      "events": 22,
       "resource-usage": 3,
       "storage": 107,
       "token": 44,
@@ -438,7 +438,7 @@
       {
         "rule_id": "SS-048",
         "duration": "under_1s",
-        "findings": 3
+        "findings": 2
       },
       {
         "rule_id": "SS-049",
@@ -5660,34 +5660,6 @@
       "confidence": "medium",
       "category": "events",
       "location": {
-        "file": "SS-048/negative.rs",
-        "line": 16,
-        "column": 9
-      },
-      "evidence": "event publish in `record` includes user-controlled `Vec` parameter `items` with no visible length bound: env . events () . publish ((symbol_short ! (\"record\") ,) , items)",
-      "remediation": "Bound the payload before publishing: reject values above a documented maximum with `if value.len() > MAX { return Err(...) }`, publish only a fixed-size summary such as a count or a hash, and keep unbounded collections and strings in storage rather than in events.",
-      "references": [
-        "https://developers.stellar.org/docs/learn/encyclopedia/events",
-        "https://developers.stellar.org/docs/learn/encyclopedia/security"
-      ],
-      "fingerprint": "a2323ecd9bf7a8a6bd7a527fe63ff67a",
-      "exploitability": {
-        "reachability": "reachable",
-        "entry_point": "Contract::record"
-      },
-      "related": [
-        "50b36a6b3fde2c3bacc7282f1ddd203c"
-      ],
-      "group_id": "group-50b36a6b3fde2c3bacc7282f1ddd203c"
-    },
-    {
-      "rule_id": "SS-048",
-      "title": "Unbounded event payload",
-      "description": "Publishing an unbounded `Vec`, `Map`, `Bytes`, or `String` in an event lets a caller choose the payload size. Events are written to the ledger, so an oversized payload raises fees and can exceed transaction or ledger limits, making the emission fail or the transaction unaffordable.",
-      "severity": "medium",
-      "confidence": "medium",
-      "category": "events",
-      "location": {
         "file": "SS-048/positive.rs",
         "line": 11,
         "column": 9
@@ -9447,7 +9419,7 @@
       "category": "error-handling",
       "location": {
         "file": "SS-048/negative.rs",
-        "line": 14,
+        "line": 13,
         "column": 13
       },
       "evidence": "`panic` in `record` can panic: panic ! (\"too many items\")",
@@ -9460,11 +9432,7 @@
       "exploitability": {
         "reachability": "reachable",
         "entry_point": "Contract::record"
-      },
-      "related": [
-        "a2323ecd9bf7a8a6bd7a527fe63ff67a"
-      ],
-      "group_id": "group-50b36a6b3fde2c3bacc7282f1ddd203c"
+      }
     },
     {
       "rule_id": "SS-004",
@@ -12779,18 +12747,6 @@
       ]
     },
     {
-      "id": "group-50b36a6b3fde2c3bacc7282f1ddd203c",
-      "explanation": "findings share a symbol: `record` (rules: SS-004, SS-048)",
-      "rule_ids": [
-        "SS-004",
-        "SS-048"
-      ],
-      "fingerprints": [
-        "50b36a6b3fde2c3bacc7282f1ddd203c",
-        "a2323ecd9bf7a8a6bd7a527fe63ff67a"
-      ]
-    },
-    {
       "id": "group-5337a1e054dca861298f2ab74368a3e7",
       "explanation": "findings share overlapping spans and symbols: `balance` (rules: SS-002, SS-030)",
       "rule_ids": [
@@ -13474,6 +13430,14 @@
       "line": null
     },
     {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-013/negative2.rs",
+      "line": 6,
+      "column": 9
+    },
+    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: panic",
@@ -13514,6 +13478,38 @@
       "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
       "path": null,
       "line": null
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-017/negative.rs",
+      "line": 13,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-017/negative2.rs",
+      "line": 13,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-017/negative3.rs",
+      "line": 13,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-017/positive.rs",
+      "line": 12,
+      "column": 9
     },
     {
       "code": "MACRO-001",
@@ -13678,11 +13674,51 @@
       "line": null
     },
     {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-035/negative2.rs",
+      "line": 17,
+      "column": 9
+    },
+    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: symbol_short",
       "path": "SS-036/negative.rs",
       "line": null
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-036/negative3.rs",
+      "line": 21,
+      "column": 24
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-041/negative3.rs",
+      "line": 15,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/negative.rs",
+      "line": 16,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/negative2.rs",
+      "line": 16,
+      "column": 9
     },
     {
       "code": "MACRO-001",
@@ -13697,6 +13733,38 @@
       "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
       "path": null,
       "line": null
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/negative4.rs",
+      "line": 17,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/positive.rs",
+      "line": 15,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/positive_conditional.rs",
+      "line": 17,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-044/negative4.rs",
+      "line": 14,
+      "column": 9
     },
     {
       "code": "TYPE-001",
@@ -13754,6 +13822,22 @@
       "message": "1 macro invocation(s) were not expanded: symbol_short",
       "path": "SS-048/positive.rs",
       "line": null
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-049/negative.rs",
+      "line": 13,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "2 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-049/negative2.rs",
+      "line": 14,
+      "column": 17
     }
   ]
 }

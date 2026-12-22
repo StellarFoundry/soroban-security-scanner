@@ -529,40 +529,67 @@ struct Body<'a> {
 
 fn collect_bodies(file: &syn::File) -> BTreeMap<String, Body<'_>> {
     let mut bodies = BTreeMap::new();
-    collect_body_items(&file.items, &mut bodies);
+    collect_body_items(&file.items, &mut bodies, &mut BTreeSet::new());
     bodies
 }
 
-fn collect_body_items<'a>(items: &'a [syn::Item], out: &mut BTreeMap<String, Body<'a>>) {
+fn collect_body_items<'a>(
+    items: &'a [syn::Item],
+    out: &mut BTreeMap<String, Body<'a>>,
+    ambiguous: &mut BTreeSet<String>,
+) {
     for item in items {
         match item {
             syn::Item::Fn(function) => {
                 let name = function.sig.ident.to_string();
-                out.entry(name.clone()).or_insert_with(|| Body {
-                    name,
-                    params: param_infos(&function.sig),
-                    block: &function.block,
-                });
+                insert_unique_body(
+                    out,
+                    ambiguous,
+                    Body {
+                        name,
+                        params: param_infos(&function.sig),
+                        block: &function.block,
+                    },
+                );
             }
             syn::Item::Impl(imp) => {
                 for impl_item in &imp.items {
                     if let syn::ImplItem::Fn(function) = impl_item {
                         let name = function.sig.ident.to_string();
-                        out.entry(name.clone()).or_insert_with(|| Body {
-                            name,
-                            params: param_infos(&function.sig),
-                            block: &function.block,
-                        });
+                        insert_unique_body(
+                            out,
+                            ambiguous,
+                            Body {
+                                name,
+                                params: param_infos(&function.sig),
+                                block: &function.block,
+                            },
+                        );
                     }
                 }
             }
             syn::Item::Mod(module) => {
                 if let Some((_, nested)) = &module.content {
-                    collect_body_items(nested, out);
+                    collect_body_items(nested, out, ambiguous);
                 }
             }
             _ => {}
         }
+    }
+}
+
+fn insert_unique_body<'a>(
+    out: &mut BTreeMap<String, Body<'a>>,
+    ambiguous: &mut BTreeSet<String>,
+    body: Body<'a>,
+) {
+    if ambiguous.contains(&body.name) {
+        return;
+    }
+    if out.remove(&body.name).is_some() {
+        ambiguous.insert(body.name);
+    } else {
+        out.insert(body.name.clone(), body);
     }
 }
 

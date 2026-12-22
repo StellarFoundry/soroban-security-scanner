@@ -1143,6 +1143,7 @@ pub fn scan_with_hooks(
     }
 
     if analysis_mode == AnalysisMode::Soroban {
+        diagnostics.extend(crate::analysis::calls::diagnostics(&ctx));
         diagnostics.extend(cfg_truncation_diagnostics(&ctx, &loaded.sources));
         diagnostics.extend(cfg_unmodelled_diagnostics(&ctx, &loaded.sources));
     }

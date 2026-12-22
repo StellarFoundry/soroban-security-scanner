@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Preserve ambiguous helper-call candidates and resolve unique targets by
+  lexical scope and impl owner instead of selecting a same-named definition.
+  Helper-dependent rules decline ambiguous inferences (#265).
+- Report bounded, aggregated `CALL-001` diagnostics for unresolved, ambiguous,
+  and truncated helper edges, including file/line/column and omitted counts
+  without source text (#267).
+
+### Added
+
 - The opt-in language server advertises `textDocument/codeAction` and offers a
   `quickfix` for scanner diagnostics that inserts the documented inline
   suppression directive with the exact rule id and a required reason

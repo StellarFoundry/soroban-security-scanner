@@ -472,6 +472,10 @@ fn origin_of(
 /// Facts extracted from a function body or file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Facts {
+    /// Definition scope when these facts describe a function body.
+    pub definition: Option<crate::analysis::calls::Definition>,
+    /// Helper edges, including ambiguity instead of guessed targets.
+    pub call_edges: Vec<crate::analysis::calls::CallEdge>,
     /// Method calls.
     pub method_calls: Vec<CallFact>,
     /// Free/associated function calls.
@@ -497,6 +501,15 @@ pub struct Facts {
 }
 
 impl Facts {
+    /// Whether a helper-dependent rule must decline a unique-target inference.
+    pub fn has_ambiguous_calls(&self) -> bool {
+        self.call_edges.iter().any(|edge| {
+            matches!(
+                edge.resolution,
+                crate::analysis::calls::Resolution::Ambiguous(_)
+            )
+        })
+    }
     /// Returns true if a `require_auth`-style call is present.
     pub fn has_require_auth(&self) -> bool {
         self.method_calls
@@ -1109,12 +1122,15 @@ pub fn facts_from_file_with_imports(file: &syn::File, imports: &ImportMap) -> Fa
 /// cannot cause unbounded work. The walk is deterministic: the same input always
 /// expands the same set of helpers, in the same order.
 pub const HELPER_SUMMARY_MAX_DEPTH: usize = 3;
+/// Maximum definitions visited by one helper expansion, including the entry.
+pub const HELPER_SUMMARY_MAX_FUNCTIONS: usize = 256;
 
 /// Collects facts for every function defined in the file, keyed by name.
 ///
 /// Includes free functions and inherent/impl methods (public or private),
-/// recursing into inline modules. When a name is defined more than once, the
-/// first definition in source order wins, so resolution stays deterministic.
+/// recursing into inline modules. When a name is defined more than once,
+/// every definition is retained under a distinct key. Resolution uses lexical
+/// scope and receiver identity rather than choosing the first matching name.
 pub fn function_facts(file: &syn::File) -> BTreeMap<String, Facts> {
     function_facts_with_imports(file, &ImportMap::default())
 }
@@ -1125,7 +1141,7 @@ pub fn function_facts_with_imports(
     imports: &ImportMap,
 ) -> BTreeMap<String, Facts> {
     let mut map = BTreeMap::new();
-    collect_function_facts(&file.items, imports, &mut map);
+    collect_function_facts(&file.items, imports, &mut map, "");
     map
 }
 
@@ -1133,29 +1149,69 @@ fn collect_function_facts(
     items: &[syn::Item],
     imports: &ImportMap,
     out: &mut BTreeMap<String, Facts>,
+    module: &str,
 ) {
     for item in items {
         match item {
             syn::Item::Fn(f) => {
-                out.entry(f.sig.ident.to_string())
-                    .or_insert_with(|| facts_from_block_with_imports(&f.block, imports));
+                insert_function_facts(&f.sig, &f.block, imports, out, module, None, false);
             }
             syn::Item::Impl(imp) => {
                 for impl_item in &imp.items {
                     if let syn::ImplItem::Fn(f) = impl_item {
-                        out.entry(f.sig.ident.to_string())
-                            .or_insert_with(|| facts_from_block_with_imports(&f.block, imports));
+                        insert_function_facts(
+                            &f.sig,
+                            &f.block,
+                            imports,
+                            out,
+                            module,
+                            Some(imp.self_ty.to_token_stream().to_string()),
+                            imp.trait_.is_some(),
+                        );
                     }
                 }
             }
             syn::Item::Mod(m) => {
                 if let Some((_, sub)) = &m.content {
-                    collect_function_facts(sub, imports, out);
+                    let nested = if module.is_empty() {
+                        m.ident.to_string()
+                    } else {
+                        format!("{module}::{}", m.ident)
+                    };
+                    collect_function_facts(sub, imports, out, &nested);
                 }
             }
             _ => {}
         }
     }
+}
+
+fn insert_function_facts(
+    signature: &syn::Signature,
+    block: &syn::Block,
+    imports: &ImportMap,
+    out: &mut BTreeMap<String, Facts>,
+    module: &str,
+    owner: Option<String>,
+    trait_impl: bool,
+) {
+    let (line, column) = span_line_col(signature);
+    let name = signature.ident.to_string();
+    let key = if out.contains_key(&name) {
+        format!("{name}@{line}:{column}")
+    } else {
+        name.clone()
+    };
+    let mut facts = facts_from_block_with_imports(block, imports);
+    facts.definition = Some(crate::analysis::calls::Definition {
+        name,
+        module: module.to_string(),
+        owner,
+        trait_impl,
+        line,
+        column,
+    });
+    out.insert(key, facts);
 }
 
 /// Returns the entry point's facts merged with transitively reachable intra-file
@@ -1202,12 +1258,30 @@ pub fn facts_with_helpers_from_with_imports(
     imports: &ImportMap,
 ) -> Facts {
     let mut merged = facts_from_block_with_imports(entry.block, imports);
+    merged.definition = summaries
+        .values()
+        .filter_map(|facts| facts.definition.as_ref())
+        .find(|definition| definition.line == entry.line && definition.column == entry.column)
+        .cloned();
     let mut visited: BTreeSet<String> = BTreeSet::new();
-    visited.insert(entry.name.clone());
+    for (key, facts) in summaries {
+        if facts.definition == merged.definition && merged.definition.is_some() {
+            visited.insert(key.clone());
+        }
+    }
 
+    merged.call_edges = crate::analysis::calls::edges(&merged, summaries);
     let mut frontier = direct_callees(&merged, summaries);
     let mut depth = 0;
+    let mut truncated = BTreeSet::new();
     while !frontier.is_empty() && depth < HELPER_SUMMARY_MAX_DEPTH {
+        let remaining = HELPER_SUMMARY_MAX_FUNCTIONS.saturating_sub(visited.len());
+        if frontier.len() > remaining {
+            truncated.extend(frontier.split_off(remaining));
+        }
+        if frontier.is_empty() {
+            break;
+        }
         let mut next: Vec<String> = Vec::new();
         for name in frontier {
             if !visited.insert(name.clone()) {
@@ -1217,6 +1291,9 @@ pub fn facts_with_helpers_from_with_imports(
                 continue;
             };
             merge_facts(&mut merged, facts);
+            merged
+                .call_edges
+                .extend(crate::analysis::calls::edges(facts, summaries));
             for callee in direct_callees(facts, summaries) {
                 if !visited.contains(&callee) {
                     next.push(callee);
@@ -1228,33 +1305,32 @@ pub fn facts_with_helpers_from_with_imports(
         frontier = next;
         depth += 1;
     }
+    truncated.extend(frontier);
+    for edge in &mut merged.call_edges {
+        if let crate::analysis::calls::Resolution::Unique(key) = &edge.resolution {
+            if truncated.contains(key) && !visited.contains(key) {
+                edge.resolution = crate::analysis::calls::Resolution::Truncated;
+            }
+        }
+    }
     merged
 }
 
-/// Names of functions defined in `summaries` that this fact set calls.
+/// Keys of uniquely resolved definitions that this fact set calls.
 ///
-/// Free and associated calls resolve by name as before. Method calls resolve
+/// Free and associated calls require a matching lexical scope. Methods resolve
 /// only when the receiver is `self`, because an external receiver such as
 /// `token.transfer(...)` could target any type and must not be bound to an
 /// unrelated same-file helper that happens to share the method name.
 fn direct_callees(facts: &Facts, summaries: &BTreeMap<String, Facts>) -> Vec<String> {
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    for call in &facts.function_calls {
-        if summaries.contains_key(&call.name) {
-            names.insert(call.name.clone());
-        }
-    }
-    for call in &facts.method_calls {
-        if is_self_receiver(&call.context) && summaries.contains_key(&call.name) {
-            names.insert(call.name.clone());
-        }
-    }
+    let names: BTreeSet<String> = crate::analysis::calls::edges(facts, summaries)
+        .into_iter()
+        .filter_map(|edge| match edge.resolution {
+            crate::analysis::calls::Resolution::Unique(key) => Some(key),
+            _ => None,
+        })
+        .collect();
     names.into_iter().collect()
-}
-
-fn is_self_receiver(context: &str) -> bool {
-    let compact: String = context.chars().filter(|c| !c.is_whitespace()).collect();
-    compact == "self" || compact == "Self"
 }
 
 /// Appends `src` facts into `dst`, preserving deterministic ordering.

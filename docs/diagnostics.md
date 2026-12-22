@@ -17,11 +17,13 @@ can classify or suppress them without parsing the human-readable message.
 | `message` | Human-readable description. May change between releases. |
 | `path` | Related file, when there is one. |
 | `line` | Related line, when there is one. |
+| `column` | Related 1-based column, when known. |
 
 ## Codes
 
 | Code | Level | Meaning |
 | ---- | ----- | ------- |
+| `CALL-001` | info | Incomplete helper edges (unresolved, ambiguous, or truncated), aggregated by file/status with counts and earliest spans. At most 64 groups plus an omitted-count notice. See [helper resolution](call-graph.md). |
 | `PARSE-001` | warning | A source file could not be parsed; it was analyzed only as raw text. |
 | `MANIFEST-001` | warning | A `Cargo.toml` could not be read or parsed; it was skipped. |
 | `SOURCE-001` | warning | A source file exceeded the size limit and was skipped. |

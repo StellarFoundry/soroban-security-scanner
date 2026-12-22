@@ -61,6 +61,9 @@ impl Rule for PersistentReadWithoutTtl {
                     continue;
                 }
                 let facts = ctx.helper_facts_for_function(source, &func);
+                if facts.has_ambiguous_calls() {
+                    continue;
+                }
                 let reads: Vec<_> = facts
                     .method_calls
                     .iter()

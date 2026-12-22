@@ -382,7 +382,17 @@ fn file_uri(path: &Path) -> String {
     if !text.starts_with('/') {
         text.insert(0, '/');
     }
-    format!("file://{text}")
+    let encoded: String = text
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-._~/:".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect();
+    format!("file://{encoded}")
 }
 
 #[test]

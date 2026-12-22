@@ -5,6 +5,7 @@
 //! flow cannot be followed, the analysis records an explicit unknown marker
 //! instead of inventing a source, sink, or edge.
 
+pub mod calls;
 pub mod cfg;
 pub mod storage;
 pub mod taint;

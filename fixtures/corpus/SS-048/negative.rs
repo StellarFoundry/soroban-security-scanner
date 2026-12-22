@@ -3,14 +3,13 @@
 
 use soroban_sdk::{contractimpl, symbol_short, Address, Env, Vec};
 
-const MAX_ITEMS: u32 = 32;
-
 pub struct Contract;
 
 #[contractimpl]
 impl Contract {
     pub fn record(env: Env, items: Vec<Address>) {
-        if items.len() > MAX_ITEMS {
+        // This detector models literal numeric bounds, not constant evaluation.
+        if items.len() > 32 {
             panic!("too many items");
         }
         env.events().publish((symbol_short!("record"),), items);
