@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
-use soroban_scan_core::pack::{PackRegistry, PackRegistryError};
+use soroban_scan_core::pack::{PackManifest, PackRegistry, PackRegistryError, MAX_PACK_RULES};
 
 fn fixture_registry() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/rule-packs/registry.toml")
@@ -141,6 +141,42 @@ fn rejects_unsupported_schema_and_oversized_index() {
     assert!(matches!(
         PackRegistry::load(&path),
         Err(PackRegistryError::TooLarge { .. })
+    ));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn rejects_registry_manifests_over_the_shared_rule_limit() {
+    let mut manifest = PackManifest::parse_str(include_str!(
+        "../../../fixtures/rule-packs/sample/pack.toml"
+    ))
+    .unwrap();
+    let template = manifest.rules[0].clone();
+    manifest.rules = (0..=MAX_PACK_RULES)
+        .map(|index| {
+            let mut rule = template.clone();
+            rule.id = format!("COMM-{index:03}");
+            rule.checksum = rule.expected_checksum();
+            rule
+        })
+        .collect();
+    let oversized = toml::to_string(&manifest).expect("serialize oversized manifest");
+    let root = std::env::temp_dir().join(format!(
+        "soroban-registry-{}-too-many-rules",
+        std::process::id()
+    ));
+    write_registry(
+        &root,
+        &oversized,
+        &manifest.pack.name,
+        &manifest.pack.version,
+        "packs/pack.toml",
+    );
+
+    assert!(matches!(
+        PackRegistry::load(&root.join("registry.toml")),
+        Err(PackRegistryError::Validation(message))
+            if message.contains("pack declares 257 rules, exceeding limit of 256")
     ));
     fs::remove_dir_all(root).unwrap();
 }

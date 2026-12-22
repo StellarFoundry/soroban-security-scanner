@@ -813,15 +813,19 @@ fn hover(registry: &RuleRegistry, text: &str, line: usize, character: usize) -> 
     let line_text = text.lines().nth(line)?;
     let (start, end, id) = find_rule_ids(line_text)
         .into_iter()
-        .find(|(start, end, _)| character >= *start && character < *end)?;
+        .find(|(start, end, _)| {
+            let start = byte_offset_to_utf16(line_text, *start);
+            let end = byte_offset_to_utf16(line_text, *end);
+            character >= start && character < end
+        })?;
     Some(json!({
         "contents": {
             "kind": "markdown",
             "value": hover_text(registry, &id)
         },
         "range": {
-            "start": { "line": line, "character": start },
-            "end": { "line": line, "character": end }
+            "start": { "line": line, "character": byte_offset_to_utf16(line_text, start) },
+            "end": { "line": line, "character": byte_offset_to_utf16(line_text, end) }
         }
     }))
 }
@@ -847,10 +851,12 @@ fn hover_text(registry: &RuleRegistry, id: &str) -> String {
     )
 }
 
-/// Finds `SS-###` tokens and their character offsets on one line.
+/// Finds `SS-###` tokens and their byte offsets on one line.
 fn find_rule_ids(line: &str) -> Vec<(usize, usize, String)> {
     const PREFIX: &[char] = &['S', 'S', '-'];
     let chars: Vec<char> = line.chars().collect();
+    let mut byte_offsets: Vec<usize> = line.char_indices().map(|(byte, _)| byte).collect();
+    byte_offsets.push(line.len());
     let mut found = Vec::new();
     let mut index = 0;
     while index + 6 <= chars.len() {
@@ -867,8 +873,8 @@ fn find_rule_ids(line: &str) -> Vec<(usize, usize, String)> {
             && digits.iter().all(char::is_ascii_digit)
         {
             found.push((
-                index,
-                index + 6,
+                byte_offsets[index],
+                byte_offsets[index + 6],
                 chars[index..index + 6].iter().collect::<String>(),
             ));
             index += 6;
@@ -993,11 +999,12 @@ fn symbol_json(
 ) -> Value {
     let start_line = line.max(1);
     let end_line = end_line.max(start_line);
+    let (start_line_index, start_character) = lsp_position(text, start_line, column);
     json!({
         "name": name,
         "kind": kind,
         "range": {
-            "start": { "line": start_line - 1, "character": column.saturating_sub(1) },
+            "start": { "line": start_line_index, "character": start_character },
             "end": { "line": end_line - 1, "character": line_length(text, end_line) }
         },
         "selectionRange": selection_range(text, start_line, column, name)
@@ -1005,33 +1012,38 @@ fn symbol_json(
 }
 
 /// LSP positions are UTF-16 code units; the Rust frontend reports 1-based
-/// characters. For the ASCII identifiers these ranges cover they coincide.
+/// byte columns.
 fn line_length(text: &str, line: usize) -> usize {
     text.lines()
         .nth(line.saturating_sub(1))
-        .map(|line| line.chars().count())
+        .map(|line| line.encode_utf16().count())
         .unwrap_or(0)
 }
 
 fn selection_range(text: &str, line: usize, column: usize, name: &str) -> Value {
-    let start = column.saturating_sub(1);
     let line_text = text.lines().nth(line.saturating_sub(1)).unwrap_or_default();
-    let chars: Vec<char> = line_text.chars().collect();
-    let start = start.min(chars.len());
-    let tail: String = chars[start..].iter().collect();
+    let mut start_byte = column.saturating_sub(1).min(line_text.len());
+    while start_byte > 0 && !line_text.is_char_boundary(start_byte) {
+        start_byte -= 1;
+    }
+    let tail = &line_text[start_byte..];
     let target = name.rsplit("::").next().unwrap_or(name);
-    let offset = tail
-        .find(target)
-        .map(|byte| tail[..byte].chars().count())
-        .unwrap_or(0);
-    let end = if offset == 0 && !tail.starts_with(target) {
-        chars.len()
-    } else {
-        (start + offset + target.chars().count()).min(chars.len())
+    let (start_byte, end_byte) = match tail.find(target) {
+        Some(offset) => {
+            let start = start_byte + offset;
+            (start, start + target.len())
+        }
+        None => (start_byte, line_text.len()),
     };
     json!({
-        "start": { "line": line - 1, "character": start },
-        "end": { "line": line - 1, "character": end }
+        "start": {
+            "line": line - 1,
+            "character": byte_offset_to_utf16(line_text, start_byte)
+        },
+        "end": {
+            "line": line - 1,
+            "character": byte_offset_to_utf16(line_text, end_byte)
+        }
     })
 }
 
@@ -1075,11 +1087,18 @@ fn lsp_position(text: &str, line: usize, column: usize) -> (usize, usize) {
     let Some(line_text) = lines.get(line_index) else {
         return (lines.len().saturating_sub(1), 0);
     };
-    let mut byte = column.saturating_sub(1).min(line_text.len());
-    while byte > 0 && !line_text.is_char_boundary(byte) {
+    (
+        line_index,
+        byte_offset_to_utf16(line_text, column.saturating_sub(1)),
+    )
+}
+
+fn byte_offset_to_utf16(line: &str, byte_offset: usize) -> usize {
+    let mut byte = byte_offset.min(line.len());
+    while byte > 0 && !line.is_char_boundary(byte) {
         byte -= 1;
     }
-    (line_index, line_text[..byte].encode_utf16().count())
+    line[..byte].encode_utf16().count()
 }
 
 /// Builds an LSP range from scanner byte positions.
@@ -1279,6 +1298,15 @@ mod tests {
     }
 
     #[test]
+    fn hover_ranges_use_utf16_offsets_after_emoji() {
+        let registry = RuleRegistry::with_default_rules();
+        let result = hover(&registry, "// 😀 SS-001", 0, 7).expect("hover");
+
+        assert_eq!(result["range"]["start"]["character"], 6);
+        assert_eq!(result["range"]["end"]["character"], 12);
+    }
+
+    #[test]
     fn unknown_rule_hover_falls_back() {
         let registry = RuleRegistry::with_default_rules();
         let result = hover(&registry, "// SS-999", 0, 4).expect("hover");
@@ -1295,6 +1323,37 @@ mod tests {
         for symbol in symbols.as_array().unwrap() {
             check_range(symbol, line_count);
         }
+    }
+
+    #[test]
+    fn symbol_and_selection_ranges_use_utf16_offsets_after_emoji() {
+        let text = "/* 😀 */ pub struct Vault {}\n";
+        let line = text.lines().next().unwrap();
+        let symbols = document_symbols(text);
+        let symbol = symbols
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|symbol| symbol["name"] == "Vault")
+            .expect("Vault symbol");
+        let declaration_start = line.find("pub").unwrap();
+        let name_start = line.find("Vault").unwrap();
+        let expected_start = line[..declaration_start].encode_utf16().count();
+        let expected_name_start = line[..name_start].encode_utf16().count();
+
+        assert_eq!(symbol["range"]["start"]["character"], json!(expected_start));
+        assert_eq!(
+            symbol["range"]["end"]["character"],
+            json!(line.encode_utf16().count())
+        );
+        assert_eq!(
+            symbol["selectionRange"]["start"]["character"],
+            json!(expected_name_start)
+        );
+        assert_eq!(
+            symbol["selectionRange"]["end"]["character"],
+            json!(expected_name_start + "Vault".encode_utf16().count())
+        );
     }
 
     fn check_range(symbol: &Value, line_count: usize) {

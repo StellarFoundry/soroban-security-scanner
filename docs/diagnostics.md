@@ -43,7 +43,7 @@ can classify or suppress them without parsing the human-readable message.
 | `AI-002` | warning | Repeated provider failures opened the assistance circuit breaker; the scan continued without further AI calls. |
 | `MODE-001` | info | Generic mode is active; Soroban-only rules were skipped. The diagnostic names the project classification and how many rules were disabled. |
 | `TARGET-001` | warning | Target analysis is enabled for an explicit target other than wasm32. Only wasm32 is analyzed; the scanner did not build the project. |
-| `TARGET-002` | info | A wasm32 target was detected; target-specific dependencies were filtered. The scanner did not build or execute the project. |
+| `TARGET-002` | info | A wasm32 target was detected. Target-specific dependencies are filtered only when an explicit target is configured; otherwise they remain unfiltered. The scanner did not build or execute the project. |
 | `TARGET-003` | warning | A Cargo target configuration file could not be read or parsed and was ignored. |
 | `SYNTAX-001` | warning | Source files in a language the Rust frontend cannot analyze were skipped. Emitted only with `--unsupported-syntax`, aggregated by language, and bounded to 8 kinds plus an omitted-count notice. Only file extensions are inspected; no source text is read or reported. |
 | `TYPE-001` | warning | A type name used by an entry point could not be resolved unambiguously. Emitted for parameter types, local type annotations, and cast targets, aggregated by construct and type name with the first span. Type-aware rules may not apply. Bounded to 8 diagnostics per scan plus an omitted-count notice. |

@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+pub use crate::pack::manifest::MAX_PACK_RULES;
 use crate::pack::manifest::{PackCapability, PackManifest, PackManifestError};
 use crate::pack::signing::{
     DetachedSignature, KeyRing, PackVerificationError, PackVerifier, VerificationPolicy,
@@ -18,9 +19,6 @@ pub const MAX_PACK_MANIFEST_SIZE: usize = 1024 * 1024;
 
 /// Maximum allowed size of `pack.sig` in bytes (64 KiB).
 pub const MAX_PACK_SIGNATURE_SIZE: usize = 64 * 1024;
-
-/// Maximum number of rules permitted in a single rule pack.
-pub const MAX_PACK_RULES: usize = 256;
 
 /// Maximum length of a pack name in bytes.
 pub const MAX_PACK_NAME_LEN: usize = 128;
@@ -301,13 +299,6 @@ pub fn validate_manifest_with_capabilities(
             "pack must declare at least one rule".to_string(),
         ));
     }
-    if manifest.rules.len() > MAX_PACK_RULES {
-        return Err(PackLoadError::InvalidMetadata(format!(
-            "pack declares {} rules, exceeding limit of {MAX_PACK_RULES}",
-            manifest.rules.len()
-        )));
-    }
-
     let mut seen_ids = BTreeSet::new();
     for rule in &manifest.rules {
         let id = rule.id.trim();

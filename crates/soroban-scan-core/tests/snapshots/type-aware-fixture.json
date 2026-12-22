@@ -1,0 +1,60 @@
+{
+  "casts": [
+    {
+      "origin": "Parameter",
+      "source": "i128",
+      "target": "i64"
+    },
+    {
+      "origin": "Local",
+      "source": "u64",
+      "target": "u128"
+    },
+    {
+      "origin": "Other",
+      "source": "",
+      "target": "u32"
+    }
+  ],
+  "enum": {
+    "fields": [
+      {
+        "name": "recipient",
+        "type": "Address"
+      },
+      {
+        "name": "amount",
+        "type": "i128"
+      }
+    ],
+    "matched_bindings": {
+      "amount": "i128",
+      "recipient": "Address"
+    },
+    "scrutinee": "TokenAction"
+  },
+  "maps": [
+    {
+      "key": "address",
+      "method": "local",
+      "value": "i128"
+    },
+    {
+      "key": "unknown",
+      "method": "local",
+      "value": "i128"
+    }
+  ],
+  "parameters": {
+    "amount": "i128",
+    "from": "Address",
+    "to": "Address"
+  },
+  "unknown": {
+    "cast_source": true,
+    "helper_local": true,
+    "map_key": true,
+    "scrutinee": true,
+    "type_diagnostic": true
+  }
+}

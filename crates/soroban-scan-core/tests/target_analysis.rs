@@ -119,6 +119,29 @@ fn missing_target_configuration_is_reported_without_guessing() {
 }
 
 #[test]
+fn negated_wasm32_target_table_is_not_inferred_without_an_explicit_target() {
+    let loaded = project::load(&fixture("negated-only"), &with_targets()).unwrap();
+    let target = loaded.project.target.as_ref().expect("target info");
+
+    assert_eq!(target.requested, None);
+    assert!(!target.wasm32);
+    assert!(target
+        .targets
+        .iter()
+        .any(|target| target.contains("not(target_arch")));
+    assert!(!loaded
+        .project
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == DiagnosticCode::TargetDetected));
+    assert!(!loaded
+        .project
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.message.contains("dependencies were filtered")));
+}
+
+#[test]
 fn target_info_is_exposed_in_json_stats() {
     let config = ScanConfig {
         target_analysis: true,

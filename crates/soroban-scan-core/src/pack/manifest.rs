@@ -14,6 +14,9 @@ use crate::severity::Severity;
 /// Maximum accepted manifest size, matching the bounded pack-verification payload.
 pub const MAX_PACK_MANIFEST_BYTES: usize = 10 * 1024 * 1024;
 
+/// Maximum number of rules permitted in a single rule pack.
+pub const MAX_PACK_RULES: usize = 256;
+
 /// Current version of the rule pack manifest schema.
 pub const PACK_MANIFEST_SCHEMA_VERSION: u32 = 1;
 
@@ -219,6 +222,12 @@ impl PackManifest {
             return Err(PackManifestError::Validation(
                 "a rule pack must contain at least one rule".to_string(),
             ));
+        }
+        if self.rules.len() > MAX_PACK_RULES {
+            return Err(PackManifestError::Validation(format!(
+                "pack declares {} rules, exceeding limit of {MAX_PACK_RULES}",
+                self.rules.len()
+            )));
         }
         let mut ids = HashSet::new();
         for rule in &self.rules {
