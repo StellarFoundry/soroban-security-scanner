@@ -164,14 +164,15 @@ fn third_party_corpus_scans_and_matches_expected_findings() {
                 continue;
             }
         };
-        let manifest_text =
-            std::fs::read_to_string(&manifest_path).unwrap_or_else(|error| {
-                panic!("{name}: cannot read {}: {error}", manifest_path.display())
-            });
+        let manifest_text = std::fs::read_to_string(&manifest_path).unwrap_or_else(|error| {
+            panic!("{name}: cannot read {}: {error}", manifest_path.display())
+        });
         let manifest: toml::Table = match manifest_text.parse() {
             Ok(table) => table,
             Err(error) => {
-                failures.push(format!("{name}: invalid expected-findings manifest: {error}"));
+                failures.push(format!(
+                    "{name}: invalid expected-findings manifest: {error}"
+                ));
                 continue;
             }
         };

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::analysis::call_graph::{build_call_graph, CallGraph};
 use crate::analysis::cfg::{build_function_cfg, ControlFlowGraph};
+use crate::analysis::effects::{EffectProgram, EffectSummary};
 use crate::analysis::type_env::TypeEnvironment;
 use crate::model::Project;
 use crate::rules::util::{
@@ -27,6 +28,8 @@ struct FactsCache {
     helper_facts: BTreeMap<(PathBuf, usize, usize), Arc<Facts>>,
     cast_facts: BTreeMap<(PathBuf, usize, usize), Arc<Vec<CastFact>>>,
     cfg_facts: BTreeMap<(PathBuf, usize, usize), Arc<ControlFlowGraph>>,
+    effect_programs: BTreeMap<PathBuf, Arc<EffectProgram>>,
+    effect_summaries: BTreeMap<(PathBuf, usize, usize), Arc<EffectSummary>>,
     type_envs: BTreeMap<PathBuf, Arc<TypeEnvironment>>,
     call_graph: Option<Arc<CallGraph>>,
 }
@@ -267,6 +270,47 @@ impl<'a> AnalysisContext<'a> {
         lock_cache(&self.cache)
             .cfg_facts
             .insert(key, Arc::clone(&computed));
+        computed
+    }
+
+    /// Interprocedural cross-contract call effects for a function, cached by
+    /// source path and span.
+    ///
+    /// The summary follows same-file helpers to a bounded depth and records
+    /// effective source ordering relative to storage mutations. Dynamic call
+    /// targets are reported as unknown rather than guessed.
+    pub fn effect_summary_for_function(
+        &self,
+        source: &ParsedSource,
+        func: &ContractFn<'_>,
+    ) -> Arc<EffectSummary> {
+        let key = (source.path.clone(), func.line, func.column);
+        if let Some(cached) = lock_cache(&self.cache).effect_summaries.get(&key).cloned() {
+            return cached;
+        }
+        let program = self.effect_program_for_source(source);
+        let computed = Arc::new(program.summarize_entry(func, &source.imports));
+        lock_cache(&self.cache)
+            .effect_summaries
+            .insert(key, Arc::clone(&computed));
+        computed
+    }
+
+    fn effect_program_for_source(&self, source: &ParsedSource) -> Arc<EffectProgram> {
+        if let Some(cached) = lock_cache(&self.cache)
+            .effect_programs
+            .get(&source.path)
+            .cloned()
+        {
+            return cached;
+        }
+        let computed = Arc::new(match &source.syntax {
+            Some(file) => EffectProgram::from_file(file, &source.imports),
+            None => EffectProgram::default(),
+        });
+        lock_cache(&self.cache)
+            .effect_programs
+            .insert(source.path.clone(), Arc::clone(&computed));
         computed
     }
 

@@ -22,6 +22,9 @@ The pipeline is deliberately small and deterministic:
    `require_auth` calls.
 5. **Summarize helpers.** Same-file helper functions are followed up to a small
    depth so a `require_auth` or TTL call in a helper can satisfy a check.
+   Cross-contract call effects are also summarized through helpers with their
+   effective ordering relative to storage mutations; dynamic targets are
+   recorded as unknown rather than guessed.
 6. **Run detectors.** Each detector appends findings with evidence and a source
    location.
 7. **Validate and filter.** Findings outside the analyzed file set, findings

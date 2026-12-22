@@ -284,12 +284,7 @@ impl<A: Assistant> CachedAssistant<A> {
 /// The wrapped assistant's own name keeps a fallback or offline assistant from
 /// writing into a model provider's key space, even when the configured provider
 /// and model are still supplied by the caller.
-fn scoped_cache_key(
-    fingerprint: &str,
-    assistant: &str,
-    provider: &str,
-    model: &str,
-) -> String {
+fn scoped_cache_key(fingerprint: &str, assistant: &str, provider: &str, model: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(KEY_PREFIX.as_bytes());
     hasher.update(b"\0");

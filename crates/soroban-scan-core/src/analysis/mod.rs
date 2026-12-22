@@ -7,6 +7,7 @@
 
 pub mod call_graph;
 pub mod cfg;
+pub mod effects;
 pub mod storage;
 pub mod taint;
 pub mod type_env;

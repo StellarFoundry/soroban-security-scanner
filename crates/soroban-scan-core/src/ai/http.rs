@@ -251,7 +251,9 @@ struct SystemResolver;
 
 impl HostResolver for SystemResolver {
     fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
-        (host, port).to_socket_addrs().map(|addresses| addresses.collect())
+        (host, port)
+            .to_socket_addrs()
+            .map(|addresses| addresses.collect())
     }
 }
 
@@ -381,11 +383,7 @@ impl NetworkPolicy {
     ///
     /// The returned addresses are the ones the transport must connect to so a
     /// second DNS lookup cannot change the destination.
-    fn resolve_destination(
-        &self,
-        host: &str,
-        port: u16,
-    ) -> Result<Vec<SocketAddr>, NetworkError> {
+    fn resolve_destination(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, NetworkError> {
         if let Ok(ip) = host.parse::<IpAddr>() {
             self.check_ip(ip)?;
             return Ok(vec![SocketAddr::new(ip, port)]);
