@@ -219,6 +219,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Merged scan statistics now sum `rules_failed` and `rules_timed_out` across
+  roots, so panicked or over-budget rules stay visible in multi-root reports
+  and agree with `rule_stats` skip reasons (`#566`).
 - `fail_on = "none"` in a `--policy-file` now disables the gate instead of
   falling back to the default `high` threshold.
 - Compilation and TOML parsing were restored after the `syn` 3 and `toml` 1.x
