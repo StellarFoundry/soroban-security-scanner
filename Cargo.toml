@@ -46,7 +46,7 @@ clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
 
 # Filesystem traversal
-walkdir = "2"
+walkdir = "3"
 
 # Path matching for excludes
 globset = "0.4"
