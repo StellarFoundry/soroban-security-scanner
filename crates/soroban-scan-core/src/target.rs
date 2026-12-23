@@ -113,7 +113,7 @@ pub fn analyze(root: &Path, manifests: &[Manifest]) -> (TargetInfo, Vec<Diagnost
     // explicit target was configured.
     let wasm32 = match requested.as_deref() {
         Some(target) => target.starts_with("wasm32"),
-        None => targets.iter().any(|target| target.contains("wasm32")),
+        None => targets.iter().any(|target| target_table_is_wasm32(target)),
     };
     let supported = requested
         .as_deref()
@@ -151,8 +151,9 @@ pub fn analyze(root: &Path, manifests: &[Manifest]) -> (TargetInfo, Vec<Diagnost
         )),
         None if wasm32 => diagnostics.push(Diagnostic::info(
             DiagnosticCode::TargetDetected,
-            "wasm32 target table detected; target-specific dependencies were filtered and \
-             the scanner did not build or execute the project"
+            "wasm32 target table detected; target-specific dependencies were not filtered \
+             because no explicit build target is configured, and the scanner did not build \
+             or execute the project"
                 .to_string(),
             None,
         )),
@@ -160,6 +161,17 @@ pub fn analyze(root: &Path, manifests: &[Manifest]) -> (TargetInfo, Vec<Diagnost
     }
 
     (info, diagnostics)
+}
+
+fn target_table_is_wasm32(target: &str) -> bool {
+    let compact: String = target.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some(cfg) = compact
+        .strip_prefix("cfg(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        return eval_cfg(cfg, "wasm32-unknown-unknown") == Some(true);
+    }
+    compact.starts_with("wasm32")
 }
 
 /// Removes dependencies scoped to a different explicit target.

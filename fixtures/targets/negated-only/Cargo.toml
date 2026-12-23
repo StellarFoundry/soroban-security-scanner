@@ -1,0 +1,8 @@
+[package]
+name = "fixture-target-negated-only"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+serde = "1"

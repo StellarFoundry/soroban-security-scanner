@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use soroban_scan_core::pack::{
     KeyRing, PackCapability, PackManifest, PackManifestError, PackVerificationError, PackVerifier,
-    VerificationPolicy, MAX_PACK_MANIFEST_BYTES,
+    VerificationPolicy, MAX_PACK_MANIFEST_BYTES, MAX_PACK_RULES,
 };
 
 fn sample_manifest_path() -> PathBuf {
@@ -132,4 +132,25 @@ fn manifest_size_is_bounded_before_parsing() {
         PackManifest::parse_str(&oversized),
         Err(PackManifestError::TooLarge)
     );
+}
+
+#[test]
+fn rejects_manifests_with_more_than_the_shared_rule_limit() {
+    let mut manifest = PackManifest::parse_str(sample_manifest_text()).unwrap();
+    let template = manifest.rules[0].clone();
+    manifest.rules = (0..=MAX_PACK_RULES)
+        .map(|index| {
+            let mut rule = template.clone();
+            rule.id = format!("COMM-{index:03}");
+            rule.checksum = rule.expected_checksum();
+            rule
+        })
+        .collect();
+    let oversized = toml::to_string(&manifest).expect("serialize oversized manifest");
+
+    assert!(matches!(
+        PackManifest::parse_str(&oversized),
+        Err(PackManifestError::Validation(message))
+            if message.contains("pack declares 257 rules, exceeding limit of 256")
+    ));
 }

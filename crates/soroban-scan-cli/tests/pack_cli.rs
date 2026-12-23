@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use soroban_scan_core::pack::{PackManifest, MAX_PACK_RULES};
+
 static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
 
 struct Output {
@@ -56,6 +58,20 @@ fn store_for(name: &str) -> PathBuf {
 
 fn cleanup(path: &Path) {
     let _ = std::fs::remove_dir_all(path);
+}
+
+fn oversized_manifest() -> String {
+    let mut manifest = PackManifest::parse_str(&sample_manifest()).unwrap();
+    let template = manifest.rules[0].clone();
+    manifest.rules = (0..=MAX_PACK_RULES)
+        .map(|index| {
+            let mut rule = template.clone();
+            rule.id = format!("COMM-{index:03}");
+            rule.checksum = rule.expected_checksum();
+            rule
+        })
+        .collect();
+    toml::to_string(&manifest).expect("serialize oversized manifest")
 }
 
 #[test]
@@ -113,6 +129,33 @@ fn lifecycle_installs_lists_updates_and_uninstalls() {
     cleanup(&store);
     cleanup(source.parent().unwrap());
     cleanup(updated_source.parent().unwrap());
+}
+
+#[test]
+fn install_rejects_manifests_over_the_shared_rule_limit() {
+    let source = pack_dir("alpha-pack", "0.1.0");
+    std::fs::write(source.join("pack.toml"), oversized_manifest()).unwrap();
+    let store = store_for("too-many-rules");
+    cleanup(&store);
+
+    let result = run(&[
+        "pack",
+        "--dir",
+        store.to_str().unwrap(),
+        "install",
+        source.to_str().unwrap(),
+    ]);
+
+    assert_eq!(result.code, 2, "stderr: {}", result.stderr);
+    assert!(result
+        .stderr
+        .contains("pack declares 257 rules, exceeding limit of 256"));
+    assert!(
+        !store.exists(),
+        "rejected install must not create a pack store"
+    );
+
+    cleanup(source.parent().unwrap());
 }
 
 #[test]
