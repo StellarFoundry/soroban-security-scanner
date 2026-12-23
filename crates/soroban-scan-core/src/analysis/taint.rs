@@ -292,10 +292,10 @@ impl DescriptorRegistry {
     /// Registers one source descriptor.
     pub fn register_source(&mut self, descriptor: SourceDescriptor) -> Result<(), DescriptorError> {
         descriptor.validate()?;
-        if self.sources.len() >= MAX_SOURCES {
-            return Err(DescriptorError::SourceLimit);
-        }
         if !self.sources.contains(&descriptor) {
+            if self.sources.len() >= MAX_SOURCES {
+                return Err(DescriptorError::SourceLimit);
+            }
             self.sources.push(descriptor);
             self.sources.sort_by(source_order);
         }
@@ -305,10 +305,10 @@ impl DescriptorRegistry {
     /// Registers one sink descriptor.
     pub fn register_sink(&mut self, descriptor: SinkDescriptor) -> Result<(), DescriptorError> {
         descriptor.validate()?;
-        if self.sinks.len() >= MAX_SINKS {
-            return Err(DescriptorError::SinkLimit);
-        }
         if !self.sinks.contains(&descriptor) {
+            if self.sinks.len() >= MAX_SINKS {
+                return Err(DescriptorError::SinkLimit);
+            }
             self.sinks.push(descriptor);
             self.sinks.sort_by(sink_order);
         }
@@ -2066,6 +2066,46 @@ mod tests {
         assert_eq!(
             registry.register_source(descriptor("overflow", 1, 1)),
             Err(DescriptorError::SourceLimit)
+        );
+    }
+
+    #[test]
+    fn duplicate_registration_succeeds_at_capacity() {
+        let mut registry = DescriptorRegistry::default();
+        for index in 0..MAX_SOURCES {
+            registry
+                .register_source(descriptor(&format!("source_{index}"), index + 1, 1))
+                .expect("source within bound");
+        }
+        assert_eq!(registry.sources().len(), MAX_SOURCES);
+        let sources_before = registry.sources().to_vec();
+        let existing_source = registry.sources()[0].clone();
+        assert_eq!(registry.register_source(existing_source), Ok(()));
+        assert_eq!(registry.sources(), sources_before.as_slice());
+        assert_eq!(
+            registry.register_source(descriptor("overflow_source", 1, 1)),
+            Err(DescriptorError::SourceLimit)
+        );
+
+        let sink = |name: &str, argument: usize| SinkDescriptor {
+            name: name.to_string(),
+            kind: SinkKind::TransferAmount,
+            argument: Some(argument),
+            span: Span::at(argument + 1, 1),
+        };
+        for index in 0..MAX_SINKS {
+            registry
+                .register_sink(sink(&format!("sink_{index}"), index))
+                .expect("sink within bound");
+        }
+        assert_eq!(registry.sinks().len(), MAX_SINKS);
+        let sinks_before = registry.sinks().to_vec();
+        let existing_sink = registry.sinks()[0].clone();
+        assert_eq!(registry.register_sink(existing_sink), Ok(()));
+        assert_eq!(registry.sinks(), sinks_before.as_slice());
+        assert_eq!(
+            registry.register_sink(sink("overflow_sink", 0)),
+            Err(DescriptorError::SinkLimit)
         );
     }
 
