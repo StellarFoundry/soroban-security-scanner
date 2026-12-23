@@ -11,8 +11,11 @@ use sha2::{Digest, Sha256};
 use crate::confidence::Confidence;
 use crate::severity::Severity;
 
-/// Maximum accepted manifest size, matching the bounded pack-verification payload.
+/// Maximum accepted manifest size for all pack components (10 MiB).
 pub const MAX_PACK_MANIFEST_BYTES: usize = 10 * 1024 * 1024;
+
+/// Maximum accepted detached signature size for all pack components (16 KiB).
+pub const MAX_PACK_SIGNATURE_BYTES: usize = 16 * 1024;
 
 /// Current version of the rule pack manifest schema.
 pub const PACK_MANIFEST_SCHEMA_VERSION: u32 = 1;

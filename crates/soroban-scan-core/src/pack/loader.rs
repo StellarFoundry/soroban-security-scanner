@@ -7,17 +7,20 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::pack::manifest::{PackCapability, PackManifest, PackManifestError};
+use crate::pack::manifest::{
+    PackCapability, PackManifest, PackManifestError, MAX_PACK_MANIFEST_BYTES,
+    MAX_PACK_SIGNATURE_BYTES,
+};
 use crate::pack::signing::{
     DetachedSignature, KeyRing, PackVerificationError, PackVerifier, VerificationPolicy,
     VerificationResult,
 };
 
-/// Maximum allowed size of `pack.toml` in bytes (1 MiB).
-pub const MAX_PACK_MANIFEST_SIZE: usize = 1024 * 1024;
+/// Maximum allowed size of `pack.toml` in bytes.
+pub const MAX_PACK_MANIFEST_SIZE: usize = MAX_PACK_MANIFEST_BYTES;
 
-/// Maximum allowed size of `pack.sig` in bytes (64 KiB).
-pub const MAX_PACK_SIGNATURE_SIZE: usize = 64 * 1024;
+/// Maximum allowed size of `pack.sig` in bytes.
+pub const MAX_PACK_SIGNATURE_SIZE: usize = MAX_PACK_SIGNATURE_BYTES;
 
 /// Maximum number of rules permitted in a single rule pack.
 pub const MAX_PACK_RULES: usize = 256;
