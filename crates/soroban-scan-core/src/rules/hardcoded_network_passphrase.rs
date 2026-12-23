@@ -113,6 +113,9 @@ impl Rule for HardcodedNetworkPassphrase {
     }
 
     fn analyze(&self, ctx: &AnalysisContext<'_>, out: &mut Vec<Finding>) {
+        if !ctx.is_confirmed_soroban() {
+            return;
+        }
         for source in ctx.sources() {
             let Some(file) = &source.syntax else {
                 continue;
@@ -137,7 +140,9 @@ mod tests {
     #[test]
     fn flags_known_passphrase_literals() {
         for passphrase in KNOWN_PASSPHRASES {
-            let source = format!("const PASSPHRASE: &str = {passphrase:?};");
+            let source = format!(
+                "#[soroban_sdk::contract]\npub struct Contract;\nconst PASSPHRASE: &str = {passphrase:?};"
+            );
             let findings = scan_rule(&source, Box::new(HardcodedNetworkPassphrase));
             assert_eq!(findings.len(), 1, "{passphrase}");
             assert_eq!(findings[0].rule_id, "SS-043");
@@ -148,7 +153,7 @@ mod tests {
     #[test]
     fn flags_qualified_known_network_constant() {
         let findings = scan_rule(
-            "fn network() { let _ = stellar_sdk::networks::Networks::TESTNET; }",
+            "#[soroban_sdk::contract]\npub struct Contract;\nfn network() { let _ = stellar_sdk::networks::Networks::TESTNET; }",
             Box::new(HardcodedNetworkPassphrase),
         );
         assert_eq!(findings.len(), 1);

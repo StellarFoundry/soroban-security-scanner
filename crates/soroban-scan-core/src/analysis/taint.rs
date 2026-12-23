@@ -292,26 +292,28 @@ impl DescriptorRegistry {
     /// Registers one source descriptor.
     pub fn register_source(&mut self, descriptor: SourceDescriptor) -> Result<(), DescriptorError> {
         descriptor.validate()?;
+        if self.sources.contains(&descriptor) {
+            return Ok(());
+        }
         if self.sources.len() >= MAX_SOURCES {
             return Err(DescriptorError::SourceLimit);
         }
-        if !self.sources.contains(&descriptor) {
-            self.sources.push(descriptor);
-            self.sources.sort_by(source_order);
-        }
+        self.sources.push(descriptor);
+        self.sources.sort_by(source_order);
         Ok(())
     }
 
     /// Registers one sink descriptor.
     pub fn register_sink(&mut self, descriptor: SinkDescriptor) -> Result<(), DescriptorError> {
         descriptor.validate()?;
+        if self.sinks.contains(&descriptor) {
+            return Ok(());
+        }
         if self.sinks.len() >= MAX_SINKS {
             return Err(DescriptorError::SinkLimit);
         }
-        if !self.sinks.contains(&descriptor) {
-            self.sinks.push(descriptor);
-            self.sinks.sort_by(sink_order);
-        }
+        self.sinks.push(descriptor);
+        self.sinks.sort_by(sink_order);
         Ok(())
     }
 
@@ -2063,6 +2065,7 @@ mod tests {
         for index in 0..MAX_SOURCES {
             let _ = registry.register_source(descriptor(&format!("s{index}"), index + 1, 1));
         }
+        assert_eq!(registry.register_source(descriptor("early", 2, 1)), Ok(()));
         assert_eq!(
             registry.register_source(descriptor("overflow", 1, 1)),
             Err(DescriptorError::SourceLimit)
