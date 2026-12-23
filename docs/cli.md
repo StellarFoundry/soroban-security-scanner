@@ -22,6 +22,7 @@ soroban-scan <COMMAND>
 | `artifact-name` | Print the canonical, deterministic report artifact name. |
 | `pack` | Install, list, update, or remove local community rule packs. |
 | `openapi` | Generate or validate the OpenAPI 3.1.0 contract from the implemented routes. |
+| `feedback` | Record false-positive feedback locally without uploading anything. |
 | `baseline` | Synchronize baseline artifacts (push or pull) with envelope verification. |
 | `config show` / `config validate` | Inspect or validate configuration. |
 
@@ -780,6 +781,37 @@ deterministic `registry.toml` lockfile (default `DIR`: `.soroban-scan/packs`).
 Installs are offline, bounded, and never execute pack code. `uninstall` requires
 interactive confirmation unless `--yes` is passed. See
 [Rule pack CLI](rule-pack-cli.md).
+## `feedback`
+
+```text
+soroban-scan feedback --rule-id RULE --span-hash HASH --reason TEXT [--file FILE]
+```
+
+Records a finding the user believes is a false positive as one JSON object per
+line in a local file. The command is strictly offline: it opens no sockets and
+never uploads feedback automatically. Share the file manually only if you
+choose to.
+
+| Option | Default | Description |
+| ------ | ------- | ----------- |
+| `--rule-id <RULE>` | *(required)* | Rule identifier (for example `SS-001`); 1-64 ASCII letters, digits, `.`, `_`, or `-`. |
+| `--span-hash <HASH>` | *(required)* | Span hash from the disputed finding; 8-128 hexadecimal characters, stored lowercase. |
+| `--reason <TEXT>` | *(required)* | Why the finding is a false positive. Secrets, private keys, and home-directory prefixes are redacted before storage or output, and the value is bounded to 512 bytes. |
+| `--file <FILE>` | `.soroban-scan/feedback.jsonl` | Append-only local feedback file; parent directories are created. The file is capped at 1 MiB. |
+
+Each record contains `schema_version` (`1`), `rule_id`, `span_hash`, and the
+redacted, bounded `reason`:
+
+```bash
+soroban-scan feedback \\
+  --rule-id SS-032 \\
+  --span-hash 0123456789abcdef \\
+  --reason "false positive: the loop authorizes a distinct recipient per iteration"
+```
+
+The command prints a bounded summary and exits `0` on success, `2` for invalid
+arguments, and `3` for local I/O errors.
+
 ## `openapi`
 
 ```text

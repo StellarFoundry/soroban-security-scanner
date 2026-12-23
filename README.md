@@ -155,6 +155,10 @@ soroban-scan config validate
 # Compare runs and track trends
 soroban-scan compare old.json new.json
 soroban-scan dashboard scans/*.json --output trend.html
+
+# Record false-positive feedback locally (offline, never uploaded)
+soroban-scan feedback --rule-id SS-001 --span-hash 0123456789abcdef \
+  --reason "authorization is enforced by the caller"
 ```
 
 See [`docs/cli.md`](docs/cli.md) for the full reference, including configuration
