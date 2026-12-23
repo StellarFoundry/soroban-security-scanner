@@ -113,6 +113,9 @@ impl Rule for HardcodedNetworkPassphrase {
     }
 
     fn analyze(&self, ctx: &AnalysisContext<'_>, out: &mut Vec<Finding>) {
+        if !ctx.is_confirmed_soroban() {
+            return;
+        }
         for source in ctx.sources() {
             let Some(file) = &source.syntax else {
                 continue;
@@ -134,11 +137,15 @@ mod tests {
     use super::*;
     use crate::rules::test_support::scan_rule;
 
+    fn confirmed(statement: &str) -> String {
+        format!("#[contractimpl]\nimpl C {{ pub fn f() {{ {statement} }} }}")
+    }
+
     #[test]
     fn flags_known_passphrase_literals() {
         for passphrase in KNOWN_PASSPHRASES {
-            let source = format!("const PASSPHRASE: &str = {passphrase:?};");
-            let findings = scan_rule(&source, Box::new(HardcodedNetworkPassphrase));
+            let statement = format!("const PASSPHRASE: &str = {passphrase:?};");
+            let findings = scan_rule(&confirmed(&statement), Box::new(HardcodedNetworkPassphrase));
             assert_eq!(findings.len(), 1, "{passphrase}");
             assert_eq!(findings[0].rule_id, "SS-043");
             assert!(findings[0].evidence.contains(passphrase));
@@ -148,7 +155,7 @@ mod tests {
     #[test]
     fn flags_qualified_known_network_constant() {
         let findings = scan_rule(
-            "fn network() { let _ = stellar_sdk::networks::Networks::TESTNET; }",
+            &confirmed("let _ = stellar_sdk::networks::Networks::TESTNET;"),
             Box::new(HardcodedNetworkPassphrase),
         );
         assert_eq!(findings.len(), 1);
@@ -157,14 +164,33 @@ mod tests {
 
     #[test]
     fn ignores_configuration_and_unrelated_paths() {
-        for source in [
+        for statement in [
             "let passphrase = std::env::var(\"STELLAR_NETWORK_PASSPHRASE\");",
             "const PASSPHRASE: &str = \"custom deployment network\";",
             "let network = my_app::Networks::TESTNET;",
             "let network = stellar_sdk::Network::Custom;",
         ] {
-            let findings = scan_rule(source, Box::new(HardcodedNetworkPassphrase));
-            assert!(findings.is_empty(), "unexpected finding for {source}");
+            let source = confirmed(statement);
+            let findings = scan_rule(&source, Box::new(HardcodedNetworkPassphrase));
+            assert!(findings.is_empty(), "unexpected finding for {statement}");
         }
+    }
+
+    #[test]
+    fn skips_generic_projects_containing_a_canonical_passphrase() {
+        let src = r#"const PASSPHRASE: &str = "Public Global Stellar Network ; September 2015";"#;
+        let mut loaded = crate::engine::synthetic_loaded(src, "src/lib.rs");
+        loaded.project.kind = crate::model::ProjectKind::GenericRust;
+        let mut registry = crate::registry::RuleRegistry::new();
+        registry
+            .register(Box::new(HardcodedNetworkPassphrase))
+            .expect("valid rule");
+        let outcome =
+            crate::engine::scan(&loaded, &registry, &crate::config::ScanConfig::default());
+        assert!(
+            outcome.findings.is_empty(),
+            "generic project must not produce SS-043 findings: {:#?}",
+            outcome.findings
+        );
     }
 }
