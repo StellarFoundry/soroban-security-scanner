@@ -386,8 +386,51 @@ pub fn cast_facts(block: &syn::Block, param_types: &BTreeMap<String, String>) ->
 }
 
 fn is_storage_read(expr: &syn::Expr) -> bool {
-    let text = expr.to_token_stream().to_string().to_ascii_lowercase();
-    text.contains("storage") && (text.contains("get") || text.contains("get_unchecked"))
+    fn is_storage_chain_expr(expr: &syn::Expr) -> bool {
+        match expr {
+            syn::Expr::MethodCall(call) => {
+                let method = call.method.to_string();
+                matches!(
+                    method.as_str(),
+                    "storage" | "persistent" | "instance" | "temporary"
+                ) || is_storage_chain_expr(&call.receiver)
+            }
+            syn::Expr::Call(call) => is_storage_chain_expr(&call.func),
+            syn::Expr::Path(path) => {
+                let last = path.path.segments.last().map(|s| s.ident.to_string());
+                matches!(
+                    last.as_deref(),
+                    Some("storage" | "persistent" | "instance" | "temporary")
+                )
+            }
+            syn::Expr::Reference(expr) => is_storage_chain_expr(&expr.expr),
+            syn::Expr::Paren(expr) => is_storage_chain_expr(&expr.expr),
+            syn::Expr::Group(expr) => is_storage_chain_expr(&expr.expr),
+            syn::Expr::Try(expr) => is_storage_chain_expr(&expr.expr),
+            syn::Expr::Await(expr) => is_storage_chain_expr(&expr.base),
+            syn::Expr::Field(expr) => is_storage_chain_expr(&expr.base),
+            _ => false,
+        }
+    }
+
+    fn has_get_call(expr: &syn::Expr) -> bool {
+        match expr {
+            syn::Expr::MethodCall(call) => {
+                matches!(call.method.to_string().as_str(), "get" | "get_unchecked")
+                    || has_get_call(&call.receiver)
+                    || call.args.iter().any(has_get_call)
+            }
+            syn::Expr::Call(call) => has_get_call(&call.func) || call.args.iter().any(has_get_call),
+            syn::Expr::Reference(expr) => has_get_call(&expr.expr),
+            syn::Expr::Paren(expr) => has_get_call(&expr.expr),
+            syn::Expr::Group(expr) => has_get_call(&expr.expr),
+            syn::Expr::Try(expr) => has_get_call(&expr.expr),
+            syn::Expr::Await(expr) => has_get_call(&expr.base),
+            _ => false,
+        }
+    }
+
+    is_storage_chain_expr(expr) && has_get_call(expr)
 }
 
 /// Finds the value type of a storage `get::<K, V>` call in an expression chain.
@@ -553,13 +596,40 @@ impl Facts {
 
     /// TTL management calls.
     pub fn ttl_management(&self) -> Vec<&CallFact> {
-        self.method_calls
+        fn is_persistent_ttl_target(c: &CallFact) -> bool {
+            if !TTL_MANAGERS.contains(&c.name.as_str()) {
+                return false;
+            }
+            let ctx = c.context.to_ascii_lowercase();
+            let has_persistent = ctx.contains("persistent")
+                || c.receiver_segments
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case("persistent"));
+            let has_storage = ctx.contains("storage")
+                || is_storage_context(&c.context)
+                || c.receiver_segments.iter().any(|s| {
+                    matches!(
+                        s.as_str(),
+                        "storage" | "persistent" | "instance" | "temporary"
+                    )
+                });
+            // SS-006: only persistent-storage TTL calls count. Non-storage bump/ttl calls do not.
+            has_storage && has_persistent
+        }
+
+        let mut calls: Vec<&CallFact> = self
+            .method_calls
             .iter()
-            .filter(|c| TTL_MANAGERS.contains(&c.name.as_str()))
-            .chain(self.function_calls.iter().filter(|c| {
-                TTL_MANAGERS.contains(&c.name.as_str()) && is_storage_context(&c.context)
-            }))
-            .collect()
+            .filter(|c| is_persistent_ttl_target(c))
+            .chain(
+                self.function_calls
+                    .iter()
+                    .filter(|c| is_persistent_ttl_target(c)),
+            )
+            .collect();
+        calls.sort_by_key(|c| (c.start_byte, c.line, c.column));
+        calls.dedup_by_key(|c| (c.start_byte, c.end_byte, c.name.clone(), c.line, c.column));
+        calls
     }
 
     /// Cross-contract client constructors (`SomeClient::new(...)`).

@@ -447,6 +447,18 @@ impl TypeVisitor<'_> {
 
     fn record_parameters(&mut self, signature: &syn::Signature, body: &syn::Block) {
         let scope_end_line = body.span().end().line;
+        // Generic type params are unconstrained unless a concrete type is visible at the use site.
+        // Record them as Unknown so rules never assume they are a specific Soroban type.
+        for param in &signature.generics.params {
+            if let syn::GenericParam::Type(tp) = param {
+                self.environment.insert(TypeEntry {
+                    item: tp.ident.to_string(),
+                    span: SpanKey::start_of(&tp.ident),
+                    scope_end_line,
+                    info: TypeInfo::Unknown,
+                });
+            }
+        }
         for argument in &signature.inputs {
             let syn::FnArg::Typed(typed) = argument else {
                 continue;
@@ -454,11 +466,29 @@ impl TypeVisitor<'_> {
             let syn::Pat::Ident(pattern) = &*typed.pat else {
                 continue;
             };
+            let info = match &*typed.ty {
+                syn::Type::Infer(_) => TypeInfo::Unknown,
+                ty => {
+                    let rendered = ty.to_token_stream().to_string();
+                    let base = rendered.trim();
+                    let is_bare_generic = signature
+                        .generics
+                        .type_params()
+                        .any(|tp| tp.ident == base);
+                    if is_bare_generic {
+                        TypeInfo::Unknown
+                    } else {
+                        // Concrete types (including concrete generic instantiations like Vec<Address>)
+                        // are recorded as known.
+                        TypeInfo::known(rendered)
+                    }
+                }
+            };
             self.environment.insert(TypeEntry {
                 item: pattern.ident.to_string(),
                 span: SpanKey::start_of(&*typed.pat),
                 scope_end_line,
-                info: TypeInfo::known(typed.ty.to_token_stream().to_string()),
+                info,
             });
         }
     }
@@ -1008,5 +1038,24 @@ mod tests {
         let environment = TypeEnvironment::from_source(&parsed);
         assert!(environment.is_empty());
         assert_eq!(environment.lookup_at("anything", 1, 1), TypeInfo::Unknown);
+    }
+
+    #[test]
+    fn generic_params_remain_unknown_but_concrete_instantiations_are_known() {
+        let environment = environment(
+            "fn generic<T>(value: T, addr: Address) {\n    let _ = (value, addr);\n}\n\
+             fn concrete() { let v: Vec<Address> = Vec::new(&env); let _ = v; }\n"
+        );
+        // Unconstrained generic param type should not be guessed as a concrete type.
+        let t_param = environment.entries().find(|e| e.item == "T").expect("T entry");
+        assert_eq!(t_param.info, TypeInfo::Unknown);
+        let value = environment.entries().find(|e| e.item == "value").expect("value entry");
+        assert_eq!(value.info, TypeInfo::Unknown);
+        // Concrete parameter/type annotations remain known.
+        let addr = environment.entries().find(|e| e.item == "addr").expect("addr entry");
+        assert_eq!(addr.info, TypeInfo::known("Address"));
+        let v = environment.entries().find(|e| e.item == "v").expect("v entry");
+        assert_eq!(v.info.name(), Some("Vec < Address >").or(Some("Vec<Address>")));
+        assert!(matches!(v.info, TypeInfo::Known(_)));
     }
 }

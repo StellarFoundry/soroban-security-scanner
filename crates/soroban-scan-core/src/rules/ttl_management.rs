@@ -180,4 +180,65 @@ mod tests {
         );
         assert!(findings.is_empty());
     }
+
+    #[test]
+    fn flags_when_only_instance_ttl_is_extended() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn put(env: Env, admin: Address, v: u32) {
+                    admin.require_auth();
+                    env.storage().persistent().set(&K, &v);
+                    env.storage().instance().extend_ttl(100, 1000);
+                }
+            }
+            "#,
+            Box::new(TtlManagement),
+        );
+        assert_eq!(
+            findings.len(),
+            1,
+            "instance TTL must not suppress persistent write: {findings:#?}"
+        );
+    }
+
+    #[test]
+    fn flags_when_non_storage_bump_is_called() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn put(env: Env, admin: Address, v: u32) {
+                    admin.require_auth();
+                    env.storage().persistent().set(&K, &v);
+                    Self::bump_counter();
+                }
+                fn bump_counter() {}
+            }
+            "#,
+            Box::new(TtlManagement),
+        );
+        // no TTL management call at all; bump_counter is not a TTL manager in facts
+        assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn does_not_flag_when_persistent_ttl_extended_via_store_alias() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn put(env: Env, admin: Address, v: u32) {
+                    admin.require_auth();
+                    let store = env.storage().persistent();
+                    store.set(&K, &v);
+                    store.extend_ttl(&K, 100, 1000);
+                }
+            }
+            "#,
+            Box::new(TtlManagement),
+        );
+        assert!(findings.is_empty(), "got: {findings:#?}");
+    }
 }
