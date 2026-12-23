@@ -69,8 +69,11 @@ is best-effort and never guesses: ambiguous and unresolved edges are kept in
 the graph with an explicit outcome, unresolved crate-local candidate edges
 produce bounded `CALL-001` diagnostics, re-export cycles produce `CALL-002`,
 and hitting the re-export depth cap produces `CALL-003` with the cap recorded.
-See [Call graph](call-graph.md). Existing same-file helper summaries used by
-detectors remain file-scoped for now.
+Methods on receivers with a known concrete type can resolve to a unique local
+inherent or trait implementation; dynamic and generic receivers remain explicit
+`dynamic_dispatch` edges, and recursive calls are not expanded. See
+[Call graph](call-graph.md) for supported patterns and limits. Existing
+same-file helper summaries used by detectors remain file-scoped for now.
 
 ### Type environment
 

@@ -29,6 +29,9 @@ trees and never compiles, executes, or loads code.
   file modules.
 - Inherent `impl` associated functions addressed as `Type::function`, plus
   `Self::function` inside an inherent impl.
+- Inherent and trait methods called on a receiver whose concrete type is
+  syntactically known from a parameter, typed local, or `self`. A unique
+  crate-local implementation is resolved; competing candidates stay ambiguous.
 - Paths rooted at `crate`, `self`, and `super`.
 - `use` aliases, grouped imports, `self` imports, glob imports, and `pub use`
   re-export chains within the same crate (best-effort, bounded).
@@ -70,16 +73,18 @@ edge stays in the graph with an explicit `CallResolution`:
 | ------- | ------- |
 | `Resolved(id)` | Exactly one definition matched. |
 | `Ambiguous(ids)` | Multiple definitions matched (for example two colliding glob imports); no edge was chosen. |
-| `Unresolved(reason)` | No definition could be established. Reasons include `missing_definition`, `not_a_function`, `external`, `reexport_cycle`, `reexport_depth_limit`, and `unsupported_path`. |
+| `Unresolved(reason)` | No definition could be established. Reasons include `missing_definition`, `not_a_function`, `external`, `reexport_cycle`, `reexport_depth_limit`, `unsupported_path`, and `dynamic_dispatch`. |
 
 `CallEdge::crate_local_candidate` marks edges whose path plausibly targets a
 crate-local item. Every unresolved or ambiguous candidate edge becomes a
 bounded `CALL-001` diagnostic with its file, line, and column, so a missing
 edge is visible instead of silently dropped. Unresolved external calls (for
 example `std::str::from_utf8`) remain visible as unresolved edges but do not
-flood the report.
+flood the report. Method calls whose receiver type is unknown remain visible
+through `CallGraph::unresolved_edges()` with `dynamic_dispatch`; they are not
+assigned a target or emitted as `CALL-001` diagnostics.
 
-## Bounds and limitations
+## Interprocedural analysis limits
 
 - Import and re-export resolution follows at most `MAX_REEXPORT_DEPTH` (16)
   hops per path. Exceeding the cap produces `reexport_depth_limit` on the edge
@@ -89,14 +94,45 @@ flood the report.
   loops.
 - The graph is capped at `MAX_CALL_GRAPH_EDGES` (4096) edges; when the cap is
   reached `CallGraph::truncated()` is true.
-- Method calls on arbitrary receivers (`client.transfer(...)`,
-  `env.storage().persistent().set(...)`) require type inference and are not
-  resolved into the call graph.
-- Trait methods, macro expansion, conditional compilation, generics, and
-  cross-crate dependencies are not modeled. `#[cfg(...)]` is not evaluated.
-- Code inside macro invocations is opaque; only parsed call expressions become
-  edges.
+- Each crate root is analyzed independently. A call into a dependency or a
+  sibling crate remains unresolved; module paths and re-exports are followed
+  only within the caller's crate.
+- A receiver with a known concrete type can resolve to a local trait
+  implementation:
+
+  ```rust
+  fn run(worker: LocalWorker) {
+      worker.perform(); // resolves to the unique LocalWorker implementation
+  }
+  ```
+
+- Dynamic and generic receivers are not guessed:
+
+  ```rust
+  fn run(worker: &dyn Worker) {
+      worker.perform(); // unresolved(dynamic_dispatch)
+  }
+
+  fn generic<T: Worker>(worker: T) {
+      worker.perform(); // unresolved(dynamic_dispatch)
+  }
+  ```
+
+- Method calls on expressions whose concrete type is not recorded, such as
+  `client.transfer(...)` or `env.storage().persistent().set(...)`, also remain
+  unresolved with `dynamic_dispatch`.
+- Recursive calls are represented as ordinary edges, including self-edges.
+  The graph does not inline recursive bodies, unroll recursion, or compute a
+  fixed-point summary.
+- Macro expansion and conditional compilation are not modeled.
+  `#[cfg(...)]` is not evaluated; code inside macro invocations is opaque, and
+  only parsed call expressions become edges.
 
 The graph is exposed for analysis and future detector work. Existing
 same-file helper summaries in rules remain bounded to their own file until a
 detector opts into the graph.
+
+The multi-module fixture and regression coverage for trait dispatch, ambiguity,
+cross-crate calls, and recursion are in
+[`crates/soroban-scan-core/tests/reexports.rs`](../crates/soroban-scan-core/tests/reexports.rs)
+and [`fixtures/call-graph/`](../fixtures/call-graph/).

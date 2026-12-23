@@ -284,6 +284,9 @@ pub enum DiagnosticCode {
     /// A type reference could not be resolved unambiguously.
     #[serde(rename = "TYPE-001")]
     UnresolvedType,
+    /// An annotated contract type contains a shape the scanner does not model.
+    #[serde(rename = "TYPE-002")]
+    UnsupportedContractTypeShape,
     /// The declared `soroban-sdk` version is outside the supported matrix.
     #[serde(rename = "SDK-001")]
     UnsupportedSdkVersion,
@@ -342,6 +345,7 @@ impl DiagnosticCode {
             DiagnosticCode::TargetConfigUnreadable => "TARGET-003",
             DiagnosticCode::UnsupportedSyntax => "SYNTAX-001",
             DiagnosticCode::UnresolvedType => "TYPE-001",
+            DiagnosticCode::UnsupportedContractTypeShape => "TYPE-002",
             DiagnosticCode::UnsupportedSdkVersion => "SDK-001",
             DiagnosticCode::ScanDeadlineExceeded => "SCAN-001",
             DiagnosticCode::CfgTruncated => "CFG-001",

@@ -211,6 +211,23 @@ matches:
 Duplicate enum names in one file make `enum_info` ambiguous and return `None`.
 Name resolution remains per file and never follows another module or import.
 
+## Contract-serialized types
+
+Each [`ParsedSource`](../crates/soroban-scan-core/src/source.rs) exposes
+`contract_types` for declarations annotated with `#[contracttype]` or
+`#[contracterror]`. Struct summaries include named or tuple fields; enum
+summaries include variant names, payload fields, optional discriminants, and
+source spans for each declaration. Field types are retained as written syntax,
+including nested forms such as `Option<Vec<Payload>>`; no type inference or
+generic instantiation is performed.
+
+Generic parameter names remain available on the summary but are not substituted.
+In Soroban analysis mode, unsupported annotated shapes (including unions, type
+aliases, generic parameters, references, pointers, trait objects, `impl Trait`,
+and macro-generated field types) produce bounded `TYPE-002` diagnostics rather
+than being silently treated as resolved. Rules should treat the written field
+type and its span as evidence, not as a proof of runtime serialization support.
+
 ## Generic handling
 
 There is no monomorphization, trait resolution, or type substitution. Generics

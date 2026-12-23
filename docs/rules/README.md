@@ -180,7 +180,8 @@ For reusable analysis primitives, see [Taint Analysis](../taint-analysis.md)
 and [Finding ranking](../finding-ranking.md). For the optional per-finding
 reachability context, see the [Exploitability model](../exploitability-model.md).
 For the limits of the analysis and the meaning of confidence, see
-[Analysis Methodology](../analysis-methodology.md).
+[Analysis Methodology](../analysis-methodology.md) and the
+[crate-local call graph limits](../call-graph.md).
 
 ## Rule documentation template
 

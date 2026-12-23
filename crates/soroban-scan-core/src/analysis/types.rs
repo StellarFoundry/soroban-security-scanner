@@ -19,7 +19,7 @@ use syn::visit::{self, Visit};
 use crate::imports::{ImportMap, Resolution};
 use crate::model::{Diagnostic, DiagnosticCode};
 use crate::rules::util::{contract_entry_functions, ContractFn};
-use crate::source::ParsedSource;
+use crate::source::{has_contract_type_attr, ParsedSource};
 
 /// Maximum number of aggregated diagnostics emitted for one source file.
 pub const MAX_TYPE_DIAGNOSTICS: usize = 8;
@@ -27,6 +27,8 @@ pub const MAX_TYPE_DIAGNOSTICS: usize = 8;
 pub const MAX_TYPE_CHECKS: usize = 256;
 /// Maximum length of a recorded type name.
 pub const MAX_TYPE_NAME_LEN: usize = 64;
+/// Maximum number of unsupported contract-type diagnostics emitted per file.
+pub const MAX_CONTRACT_TYPE_DIAGNOSTICS: usize = 8;
 
 /// Types that need no import to resolve.
 ///
@@ -388,6 +390,222 @@ fn aggregate(found: Vec<FoundType>, relative_path: &Path) -> Vec<Diagnostic> {
         );
     }
     diagnostics
+}
+
+/// Reports contract type shapes that are inventoried only syntactically.
+///
+/// Nested and generic field types remain as written source text. The pass does
+/// not instantiate generics or infer field types.
+pub fn unsupported_contract_type_diagnostics(
+    source: &ParsedSource,
+    relative_path: &Path,
+) -> Vec<Diagnostic> {
+    let Some(file) = &source.syntax else {
+        return Vec::new();
+    };
+    let mut diagnostics = Vec::new();
+    let mut omitted = 0usize;
+    collect_unsupported_contract_types(&file.items, relative_path, &mut diagnostics, &mut omitted);
+    if omitted > 0 {
+        diagnostics.push(Diagnostic::info(
+            DiagnosticCode::UnsupportedContractTypeShape,
+            format!("{omitted} additional unsupported contract type diagnostic(s) omitted"),
+            Some(relative_path.to_path_buf()),
+        ));
+    }
+    diagnostics
+}
+
+fn collect_unsupported_contract_types(
+    items: &[syn::Item],
+    relative_path: &Path,
+    diagnostics: &mut Vec<Diagnostic>,
+    omitted: &mut usize,
+) {
+    for item in items {
+        match item {
+            syn::Item::Mod(module) => {
+                if let Some((_, nested)) = &module.content {
+                    collect_unsupported_contract_types(nested, relative_path, diagnostics, omitted);
+                }
+            }
+            syn::Item::Union(item) if has_contract_type_attr(&item.attrs) => {
+                push_contract_type_diagnostic(
+                    diagnostics,
+                    omitted,
+                    unsupported_contract_type_diagnostic(
+                        &item.ident.to_string(),
+                        "union shapes are not inventoried",
+                        item,
+                        relative_path,
+                    ),
+                );
+            }
+            syn::Item::Type(item) if has_contract_type_attr(&item.attrs) => {
+                push_contract_type_diagnostic(
+                    diagnostics,
+                    omitted,
+                    unsupported_contract_type_diagnostic(
+                        &item.ident.to_string(),
+                        "type aliases are not inventoried",
+                        item,
+                        relative_path,
+                    ),
+                );
+            }
+            syn::Item::Struct(item) if has_contract_type_attr(&item.attrs) => {
+                collect_generic_shape_diagnostic(
+                    &item.ident.to_string(),
+                    &item.generics,
+                    item,
+                    relative_path,
+                    diagnostics,
+                    omitted,
+                );
+                for field in &item.fields {
+                    collect_field_shape_diagnostic(
+                        &item.ident.to_string(),
+                        &field.ty,
+                        field,
+                        relative_path,
+                        diagnostics,
+                        omitted,
+                    );
+                }
+            }
+            syn::Item::Enum(item) if has_contract_type_attr(&item.attrs) => {
+                collect_generic_shape_diagnostic(
+                    &item.ident.to_string(),
+                    &item.generics,
+                    item,
+                    relative_path,
+                    diagnostics,
+                    omitted,
+                );
+                for variant in &item.variants {
+                    for field in &variant.fields {
+                        collect_field_shape_diagnostic(
+                            &item.ident.to_string(),
+                            &field.ty,
+                            field,
+                            relative_path,
+                            diagnostics,
+                            omitted,
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn collect_generic_shape_diagnostic<T: syn::spanned::Spanned>(
+    name: &str,
+    generics: &syn::Generics,
+    item: &T,
+    relative_path: &Path,
+    diagnostics: &mut Vec<Diagnostic>,
+    omitted: &mut usize,
+) {
+    if !generics.params.is_empty() {
+        push_contract_type_diagnostic(
+            diagnostics,
+            omitted,
+            unsupported_contract_type_diagnostic(
+                name,
+                "generic parameters are recorded but not instantiated",
+                item,
+                relative_path,
+            ),
+        );
+    }
+}
+
+fn collect_field_shape_diagnostic<T: syn::spanned::Spanned>(
+    name: &str,
+    ty: &syn::Type,
+    field: &T,
+    relative_path: &Path,
+    diagnostics: &mut Vec<Diagnostic>,
+    omitted: &mut usize,
+) {
+    let mut visitor = UnsupportedTypeVisitor::default();
+    visitor.visit_type(ty);
+    if let Some(reason) = visitor.reason {
+        push_contract_type_diagnostic(
+            diagnostics,
+            omitted,
+            unsupported_contract_type_diagnostic(name, reason, field, relative_path),
+        );
+    }
+}
+
+fn unsupported_contract_type_diagnostic<T: syn::spanned::Spanned>(
+    name: &str,
+    reason: &str,
+    node: &T,
+    relative_path: &Path,
+) -> Diagnostic {
+    let start = node.span().start();
+    Diagnostic::warning(
+        DiagnosticCode::UnsupportedContractTypeShape,
+        format!("contract type `{name}`: {reason}; retained only as source syntax"),
+        Some(relative_path.to_path_buf()),
+    )
+    .with_span(start.line, start.column + 1)
+}
+
+fn push_contract_type_diagnostic(
+    diagnostics: &mut Vec<Diagnostic>,
+    omitted: &mut usize,
+    diagnostic: Diagnostic,
+) {
+    if diagnostics.len() < MAX_CONTRACT_TYPE_DIAGNOSTICS {
+        diagnostics.push(diagnostic);
+    } else {
+        *omitted += 1;
+    }
+}
+
+#[derive(Default)]
+struct UnsupportedTypeVisitor {
+    reason: Option<&'static str>,
+}
+
+impl UnsupportedTypeVisitor {
+    fn record(&mut self, reason: &'static str) {
+        if self.reason.is_none() {
+            self.reason = Some(reason);
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for UnsupportedTypeVisitor {
+    fn visit_type_impl_trait(&mut self, node: &'ast syn::TypeImplTrait) {
+        self.record("`impl Trait` fields are not modeled");
+        visit::visit_type_impl_trait(self, node);
+    }
+
+    fn visit_type_macro(&mut self, node: &'ast syn::TypeMacro) {
+        self.record("macro-generated field types are not expanded");
+        visit::visit_type_macro(self, node);
+    }
+
+    fn visit_type_ptr(&mut self, node: &'ast syn::TypePtr) {
+        self.record("raw-pointer fields are not modeled");
+        visit::visit_type_ptr(self, node);
+    }
+
+    fn visit_type_reference(&mut self, node: &'ast syn::TypeReference) {
+        self.record("reference fields are not modeled");
+        visit::visit_type_reference(self, node);
+    }
+
+    fn visit_type_trait_object(&mut self, node: &'ast syn::TypeTraitObject) {
+        self.record("trait-object fields are not modeled");
+        visit::visit_type_trait_object(self, node);
+    }
 }
 
 fn truncate(text: &str, max: usize) -> String {
