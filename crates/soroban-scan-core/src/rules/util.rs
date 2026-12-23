@@ -680,6 +680,15 @@ fn is_inline_client_constructor(expr: &syn::Expr, imports: &ImportMap) -> bool {
     }
 }
 
+fn local_ident_pattern(pat: &syn::Pat) -> Option<&syn::PatIdent> {
+    match pat {
+        syn::Pat::Ident(pattern) => Some(pattern),
+        syn::Pat::Type(typed) => local_ident_pattern(&typed.pat),
+        syn::Pat::Paren(paren) => local_ident_pattern(&paren.pat),
+        _ => None,
+    }
+}
+
 struct FactsVisitor<'a> {
     facts: Facts,
     imports: &'a ImportMap,
@@ -854,7 +863,7 @@ impl<'ast, 'a> Visit<'ast> for FactsVisitor<'a> {
     }
 
     fn visit_local(&mut self, node: &'ast syn::Local) {
-        if let (syn::Pat::Ident(pattern), Some(init)) = (&node.pat, &node.init) {
+        if let (Some(pattern), Some(init)) = (local_ident_pattern(&node.pat), &node.init) {
             if let syn::Expr::Call(call) = &*init.expr {
                 if let syn::Expr::Path(path) = &*call.func {
                     let name = path
@@ -1268,6 +1277,7 @@ fn merge_facts(dst: &mut Facts, src: &Facts) {
     dst.modulo.extend(src.modulo.iter().cloned());
     dst.comparisons.extend(src.comparisons.iter().cloned());
     dst.client_calls.extend(src.client_calls.iter().cloned());
+    dst.storage_vars.extend(src.storage_vars.iter().cloned());
     dst.has_unsafe |= src.has_unsafe;
     dst.unsafe_locations
         .extend(src.unsafe_locations.iter().copied());

@@ -185,4 +185,44 @@ mod tests {
         );
         assert!(findings.is_empty());
     }
+
+    #[test]
+    fn does_not_flag_type_annotated_storage_configured_address() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn pay(env: Env, amount: i128) {
+                    let token: Address = env.storage().persistent().get(&DataKey::Token).unwrap();
+                    let client = TokenClient::new(&env, &token);
+                    client.transfer(&env.current_contract_address(), &amount);
+                }
+            }
+            "#,
+            Box::new(CrossContractAuth),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn merges_type_annotated_storage_variables_from_helpers() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn pay(env: Env, amount: i128) {
+                    Self::pay_with_configured_token(&env, amount);
+                }
+
+                fn pay_with_configured_token(env: &Env, amount: i128) {
+                    let token: Address = env.storage().persistent().get(&DataKey::Token).unwrap();
+                    let client = TokenClient::new(env, &token);
+                    client.transfer(&env.current_contract_address(), &amount);
+                }
+            }
+            "#,
+            Box::new(CrossContractAuth),
+        );
+        assert!(findings.is_empty());
+    }
 }
