@@ -53,6 +53,9 @@ impl Rule for MissingAuthorization {
                     continue;
                 }
                 let facts = ctx.helper_facts_for_function(source, &func);
+                if facts.has_ambiguous_calls() {
+                    continue;
+                }
                 if facts.has_require_auth() {
                     continue;
                 }
@@ -73,6 +76,29 @@ impl Rule for MissingAuthorization {
 mod tests {
     use super::*;
     use crate::rules::test_support::scan_rule;
+
+    #[test]
+    fn ambiguous_helper_calls_do_not_produce_an_authorization_finding() {
+        let findings = scan_rule(
+            r#"
+            trait Check { fn check(&self); }
+            impl Check for Contract { fn check(&self) { self.admin.require_auth(); } }
+            #[contractimpl]
+            impl Contract {
+                pub fn set(&self, env: Env) {
+                    self.check();
+                    env.storage().persistent().set(&Key::Value, &1);
+                }
+                fn check(&self) {}
+            }
+            "#,
+            Box::new(MissingAuthorization),
+        );
+        assert!(
+            findings.is_empty(),
+            "ambiguous effects must not become fabricated findings"
+        );
+    }
 
     #[test]
     fn flags_storage_write_without_auth() {

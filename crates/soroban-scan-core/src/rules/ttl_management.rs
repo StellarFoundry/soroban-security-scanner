@@ -50,6 +50,9 @@ impl Rule for TtlManagement {
                     continue;
                 }
                 let facts = ctx.helper_facts_for_function(source, &func);
+                if facts.has_ambiguous_calls() {
+                    continue;
+                }
                 let writes = facts.persistent_mutations();
                 if writes.is_empty() || !facts.ttl_management().is_empty() {
                     continue;

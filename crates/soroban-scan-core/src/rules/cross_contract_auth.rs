@@ -51,6 +51,9 @@ impl Rule for CrossContractAuth {
                     continue;
                 }
                 let facts = ctx.helper_facts_for_function(source, &func);
+                if facts.has_ambiguous_calls() {
+                    continue;
+                }
                 if facts.has_require_auth() {
                     continue;
                 }

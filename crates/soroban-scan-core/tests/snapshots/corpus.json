@@ -9228,7 +9228,7 @@
       "category": "error-handling",
       "location": {
         "file": "SS-048/negative.rs",
-        "line": 14,
+        "line": 13,
         "column": 13
       },
       "evidence": "`panic` in `record` can panic: panic ! (\"too many items\")",
@@ -13197,6 +13197,14 @@
       "line": null
     },
     {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-013/negative2.rs",
+      "line": 6,
+      "column": 9
+    },
+    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: panic",
@@ -13237,6 +13245,38 @@
       "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
       "path": null,
       "line": null
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-017/negative.rs",
+      "line": 13,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-017/negative2.rs",
+      "line": 13,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-017/negative3.rs",
+      "line": 13,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-017/positive.rs",
+      "line": 12,
+      "column": 9
     },
     {
       "code": "MACRO-001",
@@ -13401,11 +13441,51 @@
       "line": null
     },
     {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-035/negative2.rs",
+      "line": 17,
+      "column": 9
+    },
+    {
       "code": "MACRO-001",
       "level": "info",
       "message": "1 macro invocation(s) were not expanded: symbol_short",
       "path": "SS-036/negative.rs",
       "line": null
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-036/negative3.rs",
+      "line": 21,
+      "column": 24
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-041/negative3.rs",
+      "line": 15,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/negative.rs",
+      "line": 16,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/negative2.rs",
+      "line": 16,
+      "column": 9
     },
     {
       "code": "MACRO-001",
@@ -13420,6 +13500,38 @@
       "message": "1 control-flow construct(s) of kind `macro` are not modelled; reachability near them may be incomplete",
       "path": null,
       "line": null
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/negative4.rs",
+      "line": 17,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/positive.rs",
+      "line": 15,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-042/positive_conditional.rs",
+      "line": 17,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-044/negative4.rs",
+      "line": 14,
+      "column": 9
     },
     {
       "code": "TYPE-001",
@@ -13477,6 +13589,22 @@
       "message": "1 macro invocation(s) were not expanded: symbol_short",
       "path": "SS-048/positive.rs",
       "line": null
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "1 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-049/negative.rs",
+      "line": 13,
+      "column": 9
+    },
+    {
+      "code": "CALL-001",
+      "level": "info",
+      "message": "2 unresolved helper call site(s); helper effects are incomplete",
+      "path": "SS-049/negative2.rs",
+      "line": 14,
+      "column": 17
     }
   ]
 }

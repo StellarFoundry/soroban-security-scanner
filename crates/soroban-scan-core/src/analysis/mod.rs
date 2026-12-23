@@ -6,6 +6,7 @@
 //! instead of inventing a source, sink, or edge.
 
 pub mod call_graph;
+pub mod calls;
 pub mod cfg;
 pub mod effects;
 pub mod storage;
