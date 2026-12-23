@@ -50,6 +50,7 @@ Start here.
 
 - [Evaluation Methodology](evaluation-methodology.md) - fixture labels, metric definitions, benchmark commands, and limits.
 - [Rule Evaluation Metrics](rule-metrics.md) - per-rule findings, false positives, false negatives, runtime, and JSON/Markdown formats.
+- [Rule Calibration](rule-calibration.md) - deterministic corpus evidence and the review policy for severity and confidence changes.
 
 ## Contributing
 

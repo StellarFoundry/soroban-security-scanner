@@ -506,10 +506,18 @@ pub fn run(registry: RuleRegistry) -> Result<u8, String> {
         }
     }
 
-    // `exit` after `shutdown` is a clean stop; the process still returns 0 so a
-    // client that simply closes the pipe is not reported as a crash.
-    let _ = state.shutdown_requested;
-    Ok(0)
+    // A client must complete the LSP shutdown handshake.  EOF or an explicit
+    // `exit` before `shutdown` is an abnormal termination and is surfaced to
+    // shell callers with a non-zero status.
+    Ok(shutdown_exit_code(state.shutdown_requested))
+}
+
+fn shutdown_exit_code(shutdown_requested: bool) -> u8 {
+    if shutdown_requested {
+        0
+    } else {
+        1
+    }
 }
 
 fn server_diagnostic(code: &str, severity: u8, message: String) -> Value {
@@ -1215,6 +1223,12 @@ mod tests {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/lsp/symbols.rs"),
         )
         .expect("read document-symbol fixture")
+    }
+
+    #[test]
+    fn lsp_requires_shutdown_before_success_exit() {
+        assert_eq!(shutdown_exit_code(true), 0);
+        assert_eq!(shutdown_exit_code(false), 1);
     }
 
     fn symbol_snapshot_path() -> std::path::PathBuf {
