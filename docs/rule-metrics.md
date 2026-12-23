@@ -16,6 +16,10 @@ so a rule cannot silently disappear from the report.
   fixture level.
 - **Runtime:** measured elapsed microseconds per rule over the same fixture
   scans. Runtime is the only non-deterministic field in the report.
+- **Precision and recall:** `TP / (TP + FP)` and `TP / (TP + FN)` respectively,
+  at fixture level. The total row is the micro-average over all rule/fixture
+  pairs. A rate is `null` in JSON or `n/a` in Markdown when its denominator is
+  zero; Markdown rates use six decimal places.
 - **Ambiguous fixtures:** fixtures whose name and manifest do not agree on a
   positive or negative label. They are counted and excluded from the metric
   totals rather than guessed.
@@ -31,11 +35,15 @@ The report contains only rule ids, catalog metadata already published in the rul
 documentation, counts, and durations. It never includes source text, finding
 evidence, absolute paths, environment data, or user identifiers.
 
+The report contains observed corpus scores and sample counts, not statistical
+estimates of production performance. It counts a fixture as one TP/FP/FN/TN
+observation per rule, regardless of how many findings that rule emits in it.
+
 JSON:
 
 ```json
 {
-  "schema_version": "1",
+  "schema_version": "2",
   "tool": "soroban-scan",
   "corpus": "fixtures/corpus",
   "rules": [
@@ -51,6 +59,8 @@ JSON:
       "positive_fixtures": 1,
       "negative_fixtures": 3,
       "ambiguous_fixtures": 0,
+      "precision": 1.0,
+      "recall": 1.0,
       "runtime_micros": 120,
       "status": "completed"
     }
@@ -62,15 +72,27 @@ JSON:
     "false_positives": 0,
     "false_negatives": 0,
     "true_negatives": 3,
+    "positive_fixtures": 1,
+    "negative_fixtures": 3,
     "ambiguous_fixtures": 0,
+    "precision": 1.0,
+    "recall": 1.0,
     "runtime_micros": 120
   }
 }
 ```
 
-Markdown uses the same rows in a table with columns for findings, TP, FP, FN, TN,
-fixture counts, ambiguous fixtures, runtime, and execution status. The
-`status` field is `completed`, `timed_out`, `panicked`, or `not_run`.
+Markdown uses the same rows in a table with columns for findings, TP, FP, FN,
+TN, fixture counts, ambiguous fixtures, precision, recall, runtime, and
+execution status. The `status` field is `completed`, `timed_out`, `panicked`, or
+`not_run`.
+
+The report is generated in CI and published in the workflow run summary. Generate
+it locally with:
+
+```bash
+cargo run -p soroban-scan-core --example rule_metrics
+```
 
 ## Snapshot
 

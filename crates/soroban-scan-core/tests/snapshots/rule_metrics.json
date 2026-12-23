@@ -1,5 +1,5 @@
 {
-  "schema_version": "1",
+  "schema_version": "2",
   "tool": "soroban-scan",
   "corpus": "fixtures/metrics-sample",
   "rules": [
@@ -15,6 +15,8 @@
       "positive_fixtures": 2,
       "negative_fixtures": 2,
       "ambiguous_fixtures": 1,
+      "precision": 0.6666666666666666,
+      "recall": 1.0,
       "runtime_micros": 250,
       "status": "completed"
     },
@@ -30,6 +32,8 @@
       "positive_fixtures": 1,
       "negative_fixtures": 2,
       "ambiguous_fixtures": 0,
+      "precision": 1.0,
+      "recall": 1.0,
       "runtime_micros": 120,
       "status": "completed"
     }
@@ -41,7 +45,11 @@
     "false_positives": 1,
     "false_negatives": 0,
     "true_negatives": 3,
+    "positive_fixtures": 3,
+    "negative_fixtures": 4,
     "ambiguous_fixtures": 1,
+    "precision": 0.75,
+    "recall": 1.0,
     "runtime_micros": 370
   }
 }

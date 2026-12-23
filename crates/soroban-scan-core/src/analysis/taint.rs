@@ -497,6 +497,14 @@ pub fn is_privileged_address_call(name: &str) -> bool {
     address_argument_indices(name).is_some()
 }
 
+/// Whether a privileged-address sink is a token transfer recipient position.
+pub(crate) fn is_transfer_recipient_sink(sink: &SinkDescriptor) -> bool {
+    matches!(
+        (sink.name.as_str(), sink.argument),
+        ("transfer", Some(1)) | ("transfer_from", Some(2))
+    )
+}
+
 /// Method/function names treated as documented validation or clamping helpers
 /// for token amounts.
 pub const AMOUNT_SANITIZERS: &[&str] = &[
