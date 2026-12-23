@@ -57,19 +57,6 @@ struct NetworkVisitor {
 }
 
 impl<'ast> Visit<'ast> for NetworkVisitor {
-    fn visit_lit_str(&mut self, literal: &'ast syn::LitStr) {
-        let value = literal.value();
-        if KNOWN_PASSPHRASES.contains(&value.as_str()) {
-            let start = literal.span().start();
-            self.references.push(NetworkReference {
-                line: start.line,
-                column: start.column + 1,
-                evidence: format!("hardcoded Stellar network passphrase: {value}"),
-            });
-        }
-        visit::visit_lit_str(self, literal);
-    }
-
     fn visit_expr_path(&mut self, expression: &'ast syn::ExprPath) {
         let segments: Vec<_> = expression
             .path
@@ -117,6 +104,18 @@ impl Rule for HardcodedNetworkPassphrase {
             let Some(file) = &source.syntax else {
                 continue;
             };
+            let facts = ctx.facts_for_source(source);
+            for literal in &facts.strings {
+                if KNOWN_PASSPHRASES.contains(&literal.value.as_str()) {
+                    let location = location_for(ctx, source, literal.line, literal.column);
+                    out.push(Finding::new(
+                        &METADATA,
+                        location,
+                        format!("hardcoded Stellar network passphrase: {}", literal.value),
+                    ));
+                }
+            }
+
             let mut visitor = NetworkVisitor {
                 references: Vec::new(),
             };
@@ -143,6 +142,23 @@ mod tests {
             assert_eq!(findings[0].rule_id, "SS-043");
             assert!(findings[0].evidence.contains(passphrase));
         }
+    }
+
+    #[test]
+    fn flags_literal_concat_passphrase() {
+        let source = r#"
+const NETWORK: &str = concat!(
+    "Public Global Stellar Network ; ",
+    "September 2015"
+);
+"#;
+        let findings = scan_rule(source, Box::new(HardcodedNetworkPassphrase));
+        assert_eq!(findings.len(), 1, "findings: {findings:#?}");
+        assert_eq!(findings[0].rule_id, "SS-043");
+        assert!(findings[0]
+            .evidence
+            .contains("Public Global Stellar Network ; September 2015"));
+        assert_eq!(findings[0].line, 2);
     }
 
     #[test]
