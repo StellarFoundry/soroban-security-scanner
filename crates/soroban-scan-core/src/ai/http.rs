@@ -446,11 +446,26 @@ fn is_forbidden_ip(ip: IpAddr) -> bool {
                 return is_forbidden_v4(mapped);
             }
             let segments = ip.segments();
+            if let Some(embedded) = embedded_ipv4(&segments) {
+                return is_forbidden_v4(embedded);
+            }
+            // Teredo also carries the server IPv4 address in bits 32-63.
+            if segments[0] == 0x2001
+                && segments[1] == 0
+                && is_forbidden_v4(ipv4_from_words(segments[2], segments[3]))
+            {
+                return true;
+            }
+            let site_local = (segments[0] & 0xffc0) == 0xfec0;
+            let local_nat64 =
+                segments[0] == 0x0064 && segments[1] == 0xff9b && segments[2] == 0x0001;
             ip.is_loopback()
                 || ip.is_unspecified()
                 || ip.is_multicast()
                 || ip.is_unicast_link_local()
                 || ip.is_unique_local()
+                || site_local
+                || local_nat64
                 || (segments[0] == 0x2001 && segments[1] == 0x0db8)
                 || (segments[0] == 0x0100
                     && segments[1] == 0
@@ -458,6 +473,35 @@ fn is_forbidden_ip(ip: IpAddr) -> bool {
                     && segments[3] == 0)
         }
     }
+}
+
+fn ipv4_from_words(high: u16, low: u16) -> Ipv4Addr {
+    Ipv4Addr::new((high >> 8) as u8, high as u8, (low >> 8) as u8, low as u8)
+}
+
+/// Returns the IPv4 address embedded in an IPv6 transition prefix.
+fn embedded_ipv4(segments: &[u16; 8]) -> Option<Ipv4Addr> {
+    // IPv4-compatible ::/96.
+    if segments[..6] == [0; 6] {
+        return Some(ipv4_from_words(segments[6], segments[7]));
+    }
+    // IPv4-translated ::ffff:0:0/96.
+    if segments[..4] == [0; 4] && segments[4] == 0xffff && segments[5] == 0 {
+        return Some(ipv4_from_words(segments[6], segments[7]));
+    }
+    // 6to4 2002::/16.
+    if segments[0] == 0x2002 {
+        return Some(ipv4_from_words(segments[1], segments[2]));
+    }
+    // Teredo 2001:0000::/32 inverts the client IPv4 address in the last 32 bits.
+    if segments[0] == 0x2001 && segments[1] == 0 {
+        return Some(ipv4_from_words(!segments[6], !segments[7]));
+    }
+    // NAT64 well-known prefix 64:ff9b::/96.
+    if segments[0] == 0x0064 && segments[1] == 0xff9b && segments[2..6] == [0, 0, 0, 0] {
+        return Some(ipv4_from_words(segments[6], segments[7]));
+    }
+    None
 }
 
 /// Returns true for IPv4 ranges that are not globally routable.
@@ -827,12 +871,36 @@ mod tests {
             "fc00::1",
             "2001:db8::1",
             "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "::127.0.0.1",
+            "::10.0.0.1",
+            "::192.168.1.1",
+            "::ffff:0:127.0.0.1",
+            "::ffff:0:10.0.0.1",
+            "2002:7f00:1::",
+            "2002:a00:1::",
+            "2002:c0a8:101::",
+            "2001:0:4136:e378:8000:63bf:80ff:fffe",
+            "2001:0:4136:e378:8000:63bf:f5ff:fffe",
+            "64:ff9b::7f00:1",
+            "64:ff9b::a00:1",
+            "64:ff9b::c0a8:101",
+            "64:ff9b:1::1",
+            "fec0::1",
+            "feff::1",
         ] {
             let ip: IpAddr = ip.parse().unwrap();
             assert!(is_forbidden_ip(ip), "address should be denied: {ip}");
         }
         assert!(!is_forbidden_ip("8.8.8.8".parse().unwrap()));
         assert!(!is_forbidden_ip("2606:4700:4700::1111".parse().unwrap()));
+        assert!(!is_forbidden_ip("2002:808:808::".parse().unwrap()));
+        assert!(!is_forbidden_ip("64:ff9b::808:808".parse().unwrap()));
+        assert!(!is_forbidden_ip("::8.8.8.8".parse().unwrap()));
+        assert!(!is_forbidden_ip("::ffff:0:8.8.8.8".parse().unwrap()));
+        assert!(!is_forbidden_ip(
+            "2001:0:4136:e378:8000:63bf:f7f7:f7f7".parse().unwrap()
+        ));
     }
 
     #[test]
