@@ -626,6 +626,10 @@ fn annotate_reachability(sources: &[ParsedSource], findings: &mut [Finding]) {
         let reachability = graph.reachability_at(finding.location.line);
         finding.reachability = reachability;
 
+        if reachability == crate::analysis::cfg::Reachability::Unreachable {
+            finding.confidence = crate::confidence::Confidence::Low;
+        }
+
         if reachability == crate::analysis::cfg::Reachability::Unknown {
             continue;
         }
