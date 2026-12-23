@@ -108,32 +108,36 @@ jobs:
       # Opt-in PR comment. Enable by setting the repository variable
       # SOROBAN_SCAN_PR_COMMENT to "true". Never runs for forks.
       #
-      # The body is generated locally, then pr_comment.py updates a single
-      # "sticky" comment identified by a hidden marker. Re-runs on later pushes
-      # therefore edit the existing comment instead of adding another one.
+      # The summary is rendered locally from the JSON report (counts, top rules,
+      # bounded findings, and a link to the uploaded report artifact), then
+      # pr_comment.py updates a single "sticky" comment identified by a hidden
+      # marker. Re-runs on later pushes edit the existing comment instead of
+      # adding another one.
+      - name: Upload PR scan report
+        id: pr-report
+        if: steps.changed.outputs.count != '0' && vars.SOROBAN_SCAN_PR_COMMENT == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soroban-scan-pr-report
+          path: results.json
+          retention-days: 14
+
       - name: Comment summary on PR
         if: steps.changed.outputs.count != '0' && vars.SOROBAN_SCAN_PR_COMMENT == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOROBAN_SCAN_BOT_LOGIN: ${{ vars.SOROBAN_SCAN_BOT_LOGIN || 'github-actions[bot]' }}
+          REPORT_URL: ${{ steps.pr-report.outputs.artifact-url }}
         run: |
-          total=$(jq '.findings | length' results.json)
-          {
-            echo "### Soroban Security Scan"
-            echo ""
-            echo "Changed Rust files scanned: $(cat changed.txt | wc -l | tr -d ' ')"
-            echo ""
-            echo "Findings: ${total}"
-            echo ""
-            jq -r '.findings[] | "- `\(.rule_id)` **\(.severity)** `\(.location.file):\(.location.line)` — \(.title)"' results.json | head -50
-            echo ""
-            echo "_Updated automatically on every push. See [GitHub Integration](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/github-integration.md#opt-in-pr-comments)._"
-          } > comment.md
+          args=(--report results.json --changed-files "$(wc -l < changed.txt | tr -d ' ')")
+          if [ -n "${REPORT_URL}" ]; then
+            args+=(--report-url "${REPORT_URL}")
+          fi
           python3 .github/scripts/pr_comment.py \
             --repo "${GITHUB_REPOSITORY}" \
             --pr "${{ github.event.pull_request.number }}" \
-            --body-file comment.md
+            "${args[@]}"
 
       # Opt-in structured check run with inline annotations. Enable by setting
       # the repository variable SOROBAN_SCAN_CHECK_RUN to "true". Fork PRs get a

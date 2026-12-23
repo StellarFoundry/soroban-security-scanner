@@ -6,7 +6,7 @@ GitHub CLI (`gh api`) and therefore need network access and a workflow token.
 
 | Script | Purpose | Required token permission |
 | ------ | ------- | ------------------------- |
-| `pr_comment.py` | Create or update the single sticky pull-request comment. | `pull-requests: write` |
+| `pr_comment.py` | Create or update the single sticky pull-request summary comment from `--report` or `--body-file`. | `pull-requests: write` |
 | `check_run.py` | Create a check run with inline annotations from a JSON report. | `checks: write` |
 
 Both scripts never print or persist the token; `gh` reads it from `GH_TOKEN`.
