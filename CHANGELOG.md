@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `soroban-scan feedback --rule-id RULE --span-hash HASH --reason TEXT [--file FILE]`
+  records false-positive reports locally as bounded JSON Lines with redacted
+  secrets, private keys, and home paths. The command is offline and never
+  uploads feedback automatically (`#303`).
 - The opt-in language server advertises `textDocument/codeAction` and offers a
   `quickfix` for scanner diagnostics that inserts the documented inline
   suppression directive with the exact rule id and a required reason

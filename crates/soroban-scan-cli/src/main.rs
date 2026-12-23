@@ -403,11 +403,40 @@ enum Command {
     Pack(PackArgs),
     /// Generate or validate the OpenAPI 3.1.0 contract from the implemented routes.
     Openapi(OpenapiArgs),
+    /// Record false-positive feedback locally without uploading anything.
+    Feedback(FeedbackArgs),
     /// Push or pull security baselines to or from an artifact store.
     Baseline(BaselineArgs),
     /// Generate a shell completion script (bash, zsh, fish, powershell).
     #[command(hide = true)]
     Completions(CompletionsArgs),
+}
+
+#[derive(Debug, Args)]
+#[command(after_help = "Examples:\n  \
+    soroban-scan feedback --rule-id SS-001 --span-hash 0123456789abcdef \\\n    \
+    --reason \"false positive: authorization is enforced by the caller\"\n\n  \
+    Feedback is stored locally as JSON Lines and is never uploaded automatically.")]
+struct FeedbackArgs {
+    /// Rule identifier the feedback is about (for example SS-001).
+    #[arg(long, value_name = "RULE")]
+    rule_id: String,
+
+    /// Span hash from the finding or report being disputed.
+    #[arg(long, value_name = "HASH")]
+    span_hash: String,
+
+    /// Why the finding is believed to be a false positive.
+    #[arg(long, value_name = "TEXT")]
+    reason: String,
+
+    /// Local feedback file to append to.
+    #[arg(
+        long,
+        value_name = "FILE",
+        default_value = ".soroban-scan/feedback.jsonl"
+    )]
+    file: PathBuf,
 }
 
 #[derive(Debug, Args)]
@@ -1089,6 +1118,7 @@ fn run(cli: Cli) -> CliResult<u8> {
         Command::ArtifactName(args) => run_artifact_name(args),
         Command::Pack(args) => pack_cli::run(args),
         Command::Openapi(args) => run_openapi(args),
+        Command::Feedback(args) => run_feedback(args),
         Command::Baseline(args) => run_baseline(args, &registry),
         Command::Completions(args) => {
             let mut command = <Cli as clap::CommandFactory>::command();
@@ -2160,6 +2190,134 @@ fn run_artifact_name(args: ArtifactNameArgs) -> CliResult<u8> {
     .map_err(CliError::Usage)?;
     println!("{name}");
     Ok(EXIT_SUCCESS)
+}
+
+const FEEDBACK_SCHEMA_VERSION: u32 = 1;
+const MAX_FEEDBACK_RULE_ID_BYTES: usize = 64;
+const MAX_FEEDBACK_SPAN_HASH_BYTES: usize = 128;
+const MAX_FEEDBACK_REASON_BYTES: usize = 512;
+const MAX_FEEDBACK_PREVIEW_BYTES: usize = 120;
+const MAX_FEEDBACK_FILE_BYTES: u64 = 1024 * 1024;
+
+fn run_feedback(args: FeedbackArgs) -> CliResult<u8> {
+    let rule_id = validate_feedback_rule_id(&args.rule_id)?;
+    let span_hash = validate_feedback_span_hash(&args.span_hash)?;
+    let reason = normalize_feedback_reason(&args.reason)?;
+    let record = serde_json::json!({
+        "schema_version": FEEDBACK_SCHEMA_VERSION,
+        "rule_id": &rule_id,
+        "span_hash": &span_hash,
+        "reason": &reason,
+    });
+    append_feedback_record(&args.file, &record)?;
+
+    let preview = truncate_feedback_text(&reason, MAX_FEEDBACK_PREVIEW_BYTES);
+    let display_path = ai::redact(&args.file.display().to_string());
+    println!("recorded false-positive feedback");
+    println!("  rule_id: {rule_id}");
+    println!("  span_hash: {span_hash}");
+    println!("  reason: {preview}");
+    println!("  file: {display_path}");
+    println!("offline only: nothing was uploaded; share the file manually if requested.");
+    Ok(EXIT_SUCCESS)
+}
+
+fn validate_feedback_rule_id(raw: &str) -> CliResult<String> {
+    let rule_id = raw.trim();
+    let valid = !rule_id.is_empty()
+        && rule_id.len() <= MAX_FEEDBACK_RULE_ID_BYTES
+        && rule_id.as_bytes()[0].is_ascii_alphanumeric()
+        && rule_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+    if !valid {
+        return Err(CliError::Usage(format!(
+            "--rule-id must be 1-{MAX_FEEDBACK_RULE_ID_BYTES} ASCII letters, digits, '.', '_' or '-', starting with a letter or digit"
+        )));
+    }
+    Ok(rule_id.to_string())
+}
+
+fn validate_feedback_span_hash(raw: &str) -> CliResult<String> {
+    let span_hash = raw.trim().to_ascii_lowercase();
+    let valid = (8..=MAX_FEEDBACK_SPAN_HASH_BYTES).contains(&span_hash.len())
+        && span_hash.bytes().all(|byte| byte.is_ascii_hexdigit());
+    if !valid {
+        return Err(CliError::Usage(format!(
+            "--span-hash must be 8-{MAX_FEEDBACK_SPAN_HASH_BYTES} hexadecimal characters"
+        )));
+    }
+    Ok(span_hash)
+}
+
+fn normalize_feedback_reason(raw: &str) -> CliResult<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(CliError::Usage("--reason must not be empty".to_string()));
+    }
+    let redacted = ai::redact(trimmed);
+    Ok(truncate_feedback_text(&redacted, MAX_FEEDBACK_REASON_BYTES))
+}
+
+fn truncate_feedback_text(text: &str, max_bytes: usize) -> String {
+    if text.len() <= max_bytes {
+        return text.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &text[..end])
+}
+
+fn append_feedback_record(path: &Path, record: &serde_json::Value) -> CliResult<()> {
+    use std::io::Write;
+
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|error| {
+                CliError::Runtime(format!(
+                    "cannot create feedback directory {}: {error}",
+                    ai::redact(&parent.display().to_string())
+                ))
+            })?;
+        }
+    }
+    let mut line = serde_json::to_string(record)
+        .map_err(|error| CliError::Runtime(format!("cannot serialize feedback: {error}")))?;
+    line.push('\n');
+    let existing = match std::fs::metadata(path) {
+        Ok(metadata) => metadata.len(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(error) => {
+            return Err(CliError::Runtime(format!(
+                "cannot read feedback file {}: {error}",
+                ai::redact(&path.display().to_string())
+            )))
+        }
+    };
+    if existing.saturating_add(line.len() as u64) > MAX_FEEDBACK_FILE_BYTES {
+        return Err(CliError::Runtime(format!(
+            "feedback file {} reached its {MAX_FEEDBACK_FILE_BYTES}-byte limit; move or remove it before recording more feedback",
+            ai::redact(&path.display().to_string())
+        )));
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|error| {
+            CliError::Runtime(format!(
+                "cannot open feedback file {}: {error}",
+                ai::redact(&path.display().to_string())
+            ))
+        })?;
+    file.write_all(line.as_bytes()).map_err(|error| {
+        CliError::Runtime(format!(
+            "cannot write feedback file {}: {error}",
+            ai::redact(&path.display().to_string())
+        ))
+    })
 }
 
 fn run_openapi(args: OpenapiArgs) -> CliResult<u8> {

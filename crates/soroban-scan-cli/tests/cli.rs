@@ -3533,6 +3533,163 @@ fn baseline_cli_tampered_envelope_rejected() {
 }
 
 #[test]
+fn feedback_records_offline_and_redacts_secrets_and_home_paths() {
+    let temp = TestDir::new("feedback");
+    let feedback_file = temp.path().join("feedback.jsonl");
+    let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    let reason =
+        format!("false positive: C:\\Users\\alice\\contracts\\src\\lib.rs uses {token} as the key");
+
+    let out = run_with_env(
+        &[
+            "feedback",
+            "--rule-id",
+            "SS-001",
+            "--span-hash",
+            "0123456789ABCDEF",
+            "--reason",
+            &reason,
+            "--file",
+            feedback_file.to_str().unwrap(),
+        ],
+        &[
+            ("HTTP_PROXY", "http://127.0.0.1:9"),
+            ("HTTPS_PROXY", "http://127.0.0.1:9"),
+        ],
+    );
+
+    assert_eq!(out.code, 0, "stderr: {}", out.stderr);
+    assert!(out.stdout.contains("recorded false-positive feedback"));
+    assert!(out.stdout.contains("rule_id: SS-001"));
+    assert!(out.stdout.contains("span_hash: 0123456789abcdef"));
+    assert!(out.stdout.contains("[REDACTED]"));
+    assert!(out.stdout.contains("[HOME]"));
+    assert!(out.stdout.contains("nothing was uploaded"));
+    assert!(!out.stdout.contains(token));
+    assert!(!out.stdout.contains("alice"));
+
+    let stored = std::fs::read_to_string(&feedback_file).unwrap();
+    assert!(!stored.contains(token));
+    assert!(!stored.contains("alice"));
+    let lines: Vec<&str> = stored.lines().collect();
+    assert_eq!(lines.len(), 1);
+    let record: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+    assert_eq!(record["schema_version"], 1);
+    assert_eq!(record["rule_id"], "SS-001");
+    assert_eq!(record["span_hash"], "0123456789abcdef");
+    let stored_reason = record["reason"].as_str().unwrap();
+    assert!(stored_reason.contains("[REDACTED]"), "{stored_reason}");
+    assert!(stored_reason.contains("[HOME]"), "{stored_reason}");
+}
+
+#[test]
+fn feedback_default_path_appends_bounded_records() {
+    let temp = TestDir::new("feedback-default");
+    let long_reason = "source snippet ".repeat(1_000);
+
+    for _ in 0..2 {
+        let out = run_in(
+            temp.path(),
+            &[
+                "feedback",
+                "--rule-id",
+                "SS-001",
+                "--span-hash",
+                "abcdef0123456789",
+                "--reason",
+                &long_reason,
+            ],
+        );
+        assert_eq!(out.code, 0, "stderr: {}", out.stderr);
+        assert!(
+            out.stdout.len() < 1_000,
+            "feedback output must stay bounded: {} bytes",
+            out.stdout.len()
+        );
+    }
+
+    let feedback_file = temp.path().join(".soroban-scan/feedback.jsonl");
+    let stored = std::fs::read_to_string(&feedback_file).unwrap();
+    let lines: Vec<&str> = stored.lines().collect();
+    assert_eq!(lines.len(), 2);
+    for line in lines {
+        let record: serde_json::Value = serde_json::from_str(line).unwrap();
+        let reason = record["reason"].as_str().unwrap();
+        assert!(reason.len() <= 515, "stored reason must stay bounded");
+        assert!(reason.ends_with("..."));
+    }
+}
+
+#[test]
+fn feedback_rejects_invalid_inputs_without_writing() {
+    let temp = TestDir::new("feedback-invalid");
+    let feedback_file = temp.path().join("feedback.jsonl");
+    let path = feedback_file.to_str().unwrap();
+
+    for args in [
+        vec![
+            "feedback",
+            "--rule-id",
+            "",
+            "--span-hash",
+            "abcdef01",
+            "--reason",
+            "x",
+            "--file",
+            path,
+        ],
+        vec![
+            "feedback",
+            "--rule-id",
+            "SS 001",
+            "--span-hash",
+            "abcdef01",
+            "--reason",
+            "x",
+            "--file",
+            path,
+        ],
+        vec![
+            "feedback",
+            "--rule-id",
+            "SS-001",
+            "--span-hash",
+            "not-hex",
+            "--reason",
+            "x",
+            "--file",
+            path,
+        ],
+        vec![
+            "feedback",
+            "--rule-id",
+            "SS-001",
+            "--span-hash",
+            "abc",
+            "--reason",
+            "x",
+            "--file",
+            path,
+        ],
+        vec![
+            "feedback",
+            "--rule-id",
+            "SS-001",
+            "--span-hash",
+            "abcdef01",
+            "--reason",
+            "   ",
+            "--file",
+            path,
+        ],
+    ] {
+        let out = run(&args);
+        assert_eq!(out.code, 2, "args {args:?}: stderr {}", out.stderr);
+    }
+    assert!(!feedback_file.exists());
+}
+
+#[test]
 fn baseline_cli_redacts_tokens_in_errors() {
     let token = "ghp_supersecrettoken1234567890abcdef";
     let temp = TestDir::new("redact");
