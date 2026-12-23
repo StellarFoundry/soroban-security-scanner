@@ -103,3 +103,11 @@ fn conditional_amount_validation_is_not_silently_cleared() {
         flows[0].path
     );
 }
+
+#[test]
+fn nested_helpers_preserve_transfer_amount_provenance() {
+    let flows = flows("nested_transfer_helper.rs");
+    assert_eq!(flows.len(), 1);
+    assert_eq!(flows[0].path.source_name(), Some("amount"));
+    assert!(flows[0].path.description().contains("amount"));
+}
