@@ -153,6 +153,9 @@ impl AssistanceCache {
     /// Missing or corrupt entries are treated as misses. Reading never fails a
     /// caller: assistance must work even when the cache directory is unusable.
     pub fn get(&self, key: &str) -> Option<Explanation> {
+        if !is_valid_cache_key(key) {
+            return None;
+        }
         let entry: CachedExplanation = read_json(&self.entry_path(key))?;
         let mut index = self.read_index();
         index.tick = index.tick.saturating_add(1);
@@ -164,6 +167,12 @@ impl AssistanceCache {
 
     /// Stores an explanation, evicting the least-recently-used entry when full.
     pub fn put(&self, key: &str, explanation: &Explanation) -> io::Result<()> {
+        if !is_valid_cache_key(key) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "cache keys must be 64 hexadecimal characters",
+            ));
+        }
         fs::create_dir_all(&self.root)?;
         let mut index = self.read_index();
 
@@ -178,7 +187,9 @@ impl AssistanceCache {
                     break;
                 };
                 index.entries.remove(&victim);
-                let _ = fs::remove_file(self.entry_path(&victim));
+                if is_valid_cache_key(&victim) {
+                    let _ = fs::remove_file(self.entry_path(&victim));
+                }
             }
         }
 
@@ -214,6 +225,10 @@ impl AssistanceCache {
         fs::create_dir_all(&self.root)?;
         write_json(&self.index_path(), index)
     }
+}
+
+fn is_valid_cache_key(key: &str) -> bool {
+    key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
@@ -427,6 +442,36 @@ mod tests {
         fs::write(cache.root().join(format!("{key}.json")), b"not json").unwrap();
 
         assert!(cache.get(&key).is_none());
+    }
+
+    #[test]
+    fn rejects_path_traversal_and_absolute_keys_before_touching_filesystem() {
+        let root = std::env::temp_dir().join(format!(
+            "soroban-scan-ai-cache-{}-invalid-key",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let cache = AssistanceCache::new(&root, 4);
+        let explanation = explanation("must not be written");
+
+        assert!(cache.get("../../outside").is_none());
+        assert!(cache.put("../../outside", &explanation).is_err());
+        assert!(
+            !root.exists(),
+            "invalid keys must not create the cache root"
+        );
+
+        let absolute = if cfg!(windows) {
+            r"C:\outside"
+        } else {
+            "/outside"
+        };
+        assert!(cache.get(absolute).is_none());
+        assert!(cache.put(absolute, &explanation).is_err());
+        assert!(
+            !root.exists(),
+            "absolute keys must not create the cache root"
+        );
     }
 
     #[test]

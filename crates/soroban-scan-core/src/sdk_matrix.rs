@@ -37,6 +37,47 @@ pub fn parse_requirement(requirement: &str) -> Option<(u64, u64, u64)> {
     Some((major, minor, patch))
 }
 
+fn version_in_requirement(requirement: &str) -> Option<(u64, u64, u64)> {
+    let start = requirement.find(|c: char| c.is_ascii_digit())?;
+    let rest = &requirement[start..];
+    let mut parts = rest.split(|c: char| !c.is_ascii_digit());
+    Some((
+        parts.next()?.parse().ok()?,
+        parts.next().and_then(|part| part.parse().ok()).unwrap_or(0),
+        parts.next().and_then(|part| part.parse().ok()).unwrap_or(0),
+    ))
+}
+
+/// Classifies a Cargo requirement without pretending that an unbounded range
+/// has a single version. `None` means the requirement is undecidable from its
+/// bounds and should be left alone.
+fn requirement_supported(requirement: &str) -> Option<bool> {
+    let mut lower = None;
+    let mut upper = None;
+    for clause in requirement
+        .split(',')
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    {
+        let version = version_in_requirement(clause)?;
+        if clause.starts_with('<') {
+            upper = Some(upper.map_or(version, |current| current.min(version)));
+        } else if clause.starts_with('>') || clause.starts_with('=') || !clause.starts_with('~') {
+            lower = Some(lower.map_or(version, |current| current.max(version)));
+        } else {
+            lower = Some(lower.map_or(version, |current| current.max(version)));
+        }
+    }
+    match (lower, upper) {
+        (Some(minimum), Some(maximum)) => {
+            Some(is_supported(minimum) && maximum > MIN_SUPPORTED && maximum > minimum)
+        }
+        (Some(minimum), None) => Some(is_supported(minimum)),
+        (None, Some(maximum)) if maximum <= MIN_SUPPORTED => Some(false),
+        (None, Some(_)) | (None, None) => None,
+    }
+}
+
 /// Returns true when a parsed version is inside the supported range.
 pub fn is_supported(version: (u64, u64, u64)) -> bool {
     version >= MIN_SUPPORTED && version < MAX_SUPPORTED_EXCLUSIVE
@@ -55,10 +96,7 @@ pub fn diagnostics(manifests: &[Manifest]) -> Vec<Diagnostic> {
         let Some(requirement) = dependency.version.as_deref() else {
             continue;
         };
-        let Some(version) = parse_requirement(requirement) else {
-            continue;
-        };
-        if !is_supported(version) {
+        if requirement_supported(requirement) == Some(false) {
             unsupported.insert(requirement.to_string());
         }
     }
@@ -107,6 +145,18 @@ mod tests {
         assert_eq!(parse_requirement(">=20.5, <21"), Some((20, 5, 0)));
         assert_eq!(parse_requirement("29"), Some((29, 0, 0)));
         assert_eq!(parse_requirement("*"), None);
+    }
+
+    #[test]
+    fn respects_upper_bounds_and_pure_upper_requirements() {
+        let supported = vec![manifest("[dependencies]\nsoroban-sdk = \">=21, <40\"\n")];
+        assert!(diagnostics(&supported).is_empty());
+
+        let unsupported = vec![manifest("[dependencies]\nsoroban-sdk = \"<20\"\n")];
+        assert_eq!(diagnostics(&unsupported).len(), 1);
+
+        let bounded = vec![manifest("[dependencies]\nsoroban-sdk = \">=21, <30\"\n")];
+        assert!(diagnostics(&bounded).is_empty());
     }
 
     #[test]

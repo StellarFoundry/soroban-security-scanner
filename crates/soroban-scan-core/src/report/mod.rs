@@ -881,6 +881,9 @@ fn sarif_result(
     if let Some(end_line) = finding.location.end_line {
         region["endLine"] = json!(end_line);
     }
+    if let Some(end_column) = finding.location.end_column {
+        region["endColumn"] = json!(end_column);
+    }
     let mut result = json!({
         "ruleId": finding.rule_id,
         "level": sarif_level(finding.severity),
@@ -2010,6 +2013,26 @@ mod tests {
                 .is_empty());
             assert!(rule["properties"]["references"].is_array());
         }
+    }
+
+    #[test]
+    fn sarif_region_includes_optional_end_column_only_when_present() {
+        let (mut outcome, registry) = sample();
+        outcome.findings[0].location = outcome.findings[0].location.clone().with_end(3, Some(17));
+        let value: serde_json::Value =
+            serde_json::from_str(&render_sarif(&outcome, &registry)).unwrap();
+        let region = &value["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"];
+        assert_eq!(region["endLine"], 3);
+        assert_eq!(region["endColumn"], 17);
+
+        outcome.findings[0].location.end_column = None;
+        let value: serde_json::Value =
+            serde_json::from_str(&render_sarif(&outcome, &registry)).unwrap();
+        assert!(
+            value["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"]
+                .get("endColumn")
+                .is_none()
+        );
     }
 
     #[test]
