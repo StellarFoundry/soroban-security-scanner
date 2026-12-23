@@ -2359,24 +2359,20 @@ fn read_file_list(list: &Path, root: &Path) -> CliResult<Vec<PathBuf>> {
         .map_err(|e| CliError::Runtime(format!("cannot read file list {}: {e}", list.display())))?;
     let mut files = Vec::new();
     for raw in text.lines() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let Some(relative) = monorepo::normalize_changed_path(raw)
+            .map_err(|error| CliError::Usage(error.to_string()))?
+        else {
             continue;
-        }
-        let candidate = Path::new(line);
-        if candidate
-            .components()
-            .any(|component| matches!(component, std::path::Component::ParentDir))
-        {
-            return Err(CliError::Usage(format!(
-                "file list entry escapes the scan root: {line}"
-            )));
-        }
-        let resolved = if candidate.is_absolute() {
-            candidate.to_path_buf()
-        } else {
-            root.join(candidate)
         };
+        let resolved = root.join(&relative);
+        if let (Ok(root_real), Ok(resolved_real)) = (root.canonicalize(), resolved.canonicalize()) {
+            if !resolved_real.starts_with(&root_real) {
+                return Err(CliError::Usage(format!(
+                    "file list entry escapes the scan root: {}",
+                    raw.trim()
+                )));
+            }
+        }
         files.push(resolved);
     }
     if files.is_empty() {
