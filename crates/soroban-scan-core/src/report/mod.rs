@@ -838,6 +838,28 @@ fn escape_github_property(value: &str) -> String {
         .replace(',', "%2C")
 }
 
+fn is_uri_unreserved(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~')
+}
+
+/// Converts a normalized file path into a valid relative SARIF URI reference.
+fn sarif_artifact_uri(path: &str) -> String {
+    let normalized = path.replace('\\', "/");
+    let mut encoded = String::with_capacity(normalized.len());
+
+    for byte in normalized.bytes() {
+        if byte == b'/' {
+            encoded.push('/');
+        } else if is_uri_unreserved(byte) {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+
+    encoded
+}
+
 /// Renders one GitHub Actions annotation line for a finding.
 fn github_annotation(finding: &Finding) -> String {
     let file = finding.location.file.to_string_lossy().replace('\\', "/");
@@ -920,7 +942,7 @@ fn sarif_result(
         "locations": [{
             "physicalLocation": {
                 "artifactLocation": {
-                    "uri": finding.location.file.to_string_lossy().replace('\\', "/")
+                    "uri": sarif_artifact_uri(&finding.location.file.to_string_lossy())
                 },
                 "region": region
             }
@@ -1979,6 +2001,33 @@ mod tests {
         for finding in value["findings"].as_array().unwrap() {
             assert!(finding.get("baseline_status").is_none());
         }
+    }
+
+    #[test]
+    fn sarif_artifact_uri_encodes_reserved_and_unicode_segments() {
+        assert_eq!(
+            sarif_artifact_uri("src/a b#c?d%e.rs"),
+            "src/a%20b%23c%3Fd%25e.rs"
+        );
+        assert_eq!(
+            sarif_artifact_uri(r"src\日本\file.rs"),
+            "src/%E6%97%A5%E6%9C%AC/file.rs"
+        );
+        assert_eq!(sarif_artifact_uri("src/simple.rs"), "src/simple.rs");
+    }
+
+    #[test]
+    fn sarif_report_uses_encoded_artifact_uri() {
+        let (mut outcome, registry) = sample();
+        outcome.findings[0].location.file = "src/a b#c?d%e.rs".into();
+
+        let value: serde_json::Value =
+            serde_json::from_str(&render_sarif(&outcome, &registry)).unwrap();
+        let uri = value["runs"][0]["results"][0]["locations"][0]["physicalLocation"]
+            ["artifactLocation"]["uri"]
+            .as_str()
+            .unwrap();
+        assert_eq!(uri, "src/a%20b%23c%3Fd%25e.rs");
     }
 
     #[test]
