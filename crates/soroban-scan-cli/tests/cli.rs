@@ -1515,6 +1515,93 @@ fn files_from_rejects_path_traversal() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn files_from_rejects_absolute_and_escaping_entries_cross_platform() {
+    let dir = std::env::temp_dir().join(format!("soroban-scan-cli-ff3-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let list = dir.join("changed.txt");
+
+    let entries = [
+        "/etc/passwd",
+        "C:\\Windows\\System32\\config",
+        "C:/Windows/System32/config",
+        "C:relative-drive.rs",
+        "\\\\server\\share\\outside.rs",
+        "//server/share/outside.rs",
+        "../outside.rs",
+        "src/../../outside.rs",
+        "..\\outside.rs",
+    ];
+    for entry in entries {
+        std::fs::write(&list, format!("{entry}\n")).unwrap();
+        let out = run(&[
+            "scan",
+            repo_root().to_str().unwrap(),
+            "--files-from",
+            list.to_str().unwrap(),
+        ]);
+        assert_eq!(out.code, 2, "entry {entry:?} should be rejected");
+        assert!(
+            out.stderr.contains("scan root"),
+            "entry {entry:?} stderr: {}",
+            out.stderr
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn changed_from_file_rejects_absolute_entries() {
+    let dir = std::env::temp_dir().join(format!("soroban-scan-cli-cff-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let list = dir.join("changed.txt");
+    std::fs::write(&list, "/etc/passwd\n").unwrap();
+
+    let out = run(&[
+        "scan",
+        repo_root().to_str().unwrap(),
+        "--changed-since",
+        "HEAD",
+        "--changed-from-file",
+        list.to_str().unwrap(),
+    ]);
+    assert_eq!(out.code, 2);
+    assert!(out.stderr.contains("scan root"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn files_from_accepts_valid_relative_entries() {
+    let dir = std::env::temp_dir().join(format!("soroban-scan-cli-ff4-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let list = dir.join("changed.txt");
+    std::fs::write(
+        &list,
+        "# comment\n\n./fixtures/corpus/SS-001/positive.rs\nfixtures/corpus/SS-001/positive.rs\n",
+    )
+    .unwrap();
+
+    let out = run(&[
+        "scan",
+        repo_root().to_str().unwrap(),
+        "--files-from",
+        list.to_str().unwrap(),
+        "--quiet",
+        "--fail-on",
+        "high",
+    ]);
+    assert_eq!(out.code, 1, "stderr: {}", out.stderr);
+    assert!(out.stdout.contains("positive.rs"));
+    assert!(!out.stdout.contains("negative.rs"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Writes a minimal Soroban project whose single entry point lacks
 /// authorization. With `directive` set, an inline suppression comment sits above
 /// the entry point.
