@@ -167,6 +167,89 @@ fn documented_operations_are_served_by_scan_api() {
 }
 
 #[test]
+fn documented_scan_request_example_is_accepted_by_scan_api() {
+    let doc = generate_openapi_from_routes(&implemented_routes())
+        .expect("OpenAPI generation must succeed");
+    let schema = &doc["components"]["schemas"]["ScanRequest"];
+    let example = schema["examples"]
+        .as_array()
+        .and_then(|examples| examples.first())
+        .expect("ScanRequest must document at least one example")
+        .clone();
+    assert!(
+        example["source"].is_string(),
+        "documented example must include source"
+    );
+    assert_eq!(schema["additionalProperties"], json!(false));
+
+    let api = ScanApi::new(
+        ApiAuthConfig {
+            bearer_token: Some(TOKEN.to_string()),
+        },
+        JobLimits::default(),
+    );
+    let response = api.handle(
+        &ApiRequest::new("POST", "/v1/scans", example.to_string())
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_eq!(
+        response.status, 202,
+        "documented ScanRequest example must be accepted: {}",
+        response.body
+    );
+    let accepted: Value = serde_json::from_str(&response.body).expect("response body must be JSON");
+    assert_eq!(accepted["status"], "queued");
+    assert!(accepted["job_id"].is_string());
+
+    // Omitting the optional file name uses the documented default `input.rs`.
+    let default_api = ScanApi::new(
+        ApiAuthConfig {
+            bearer_token: Some(TOKEN.to_string()),
+        },
+        JobLimits::default(),
+    );
+    let source = std::fs::read_to_string(repo_root().join("fixtures/corpus/SS-001/positive.rs"))
+        .expect("fixture must be readable");
+    let minimal = json!({ "source": source }).to_string();
+    let accepted = default_api.handle(
+        &ApiRequest::new("POST", "/v1/scans", minimal)
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_eq!(accepted.status, 202, "{}", accepted.body);
+    let accepted: Value = serde_json::from_str(&accepted.body).expect("response body must be JSON");
+    let job_id = accepted["job_id"].as_str().expect("job id").to_string();
+    default_api.run_next().expect("job must run");
+    let job = default_api.handle(
+        &ApiRequest::new("GET", format!("/v1/jobs/{job_id}"), "")
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_eq!(job.status, 200, "{}", job.body);
+    let job: Value = serde_json::from_str(&job.body).expect("job body must be JSON");
+    assert_eq!(job["status"], "completed");
+    let findings = job["report"]["findings"]
+        .as_array()
+        .expect("report must contain findings");
+    assert!(!findings.is_empty());
+    assert!(
+        findings
+            .iter()
+            .all(|finding| finding["location"]["file"] == "input.rs"),
+        "omitted file must default to input.rs: {findings:?}"
+    );
+
+    // Unknown fields are rejected, matching ScanSubmission's deny_unknown_fields.
+    let mut with_unknown = example;
+    with_unknown["unexpected"] = json!(true);
+    let rejected = api.handle(
+        &ApiRequest::new("POST", "/v1/scans", with_unknown.to_string())
+            .with_authorization(format!("Bearer {TOKEN}")),
+    );
+    assert_eq!(rejected.status, 400, "{}", rejected.body);
+    let rejected: Value = serde_json::from_str(&rejected.body).expect("error body must be JSON");
+    assert_eq!(rejected["error"]["code"], "invalid_request");
+}
+
+#[test]
 fn openapi_rate_limit_headers_match_adapter_responses() {
     let doc = generate_openapi_from_routes(&implemented_routes())
         .expect("OpenAPI generation must succeed");
