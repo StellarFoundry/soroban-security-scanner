@@ -347,10 +347,18 @@ Set the repository variable `SOROBAN_SCAN_BOT_LOGIN` to the token user login, or
 to `<app-slug>[bot]` when authenticating as a GitHub App, if it differs from
 `github-actions[bot]`.
 
+The summary is rendered from the scan's JSON report and includes the changed
+file count, total finding count, the top rules by finding count, a bounded list
+of findings (at most 50), and a link to the uploaded `soroban-scan-pr-report`
+artifact. Re-running the scan after a fix replaces the summary in place, so the
+counts and top rules reflect the latest run.
+
 The logic lives in
 [`.github/scripts/pr_comment.py`](../.github/scripts/pr_comment.py) and uses
 `gh api` with pagination. The script never prints or persists the workflow
-token.
+token. Pass `--report <results.json>` to render the summary locally, or
+`--body-file <comment.md>` for a pre-rendered body; optional `--max-rules` and
+`--max-findings` bound the rendered lists.
 
 ## Check runs with inline annotations
 
