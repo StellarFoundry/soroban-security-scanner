@@ -64,17 +64,28 @@ impl Rule for MissingEvents {
                     continue;
                 }
                 let facts = ctx.facts_for_function(source, &func);
-                let publishes_event = facts.method_calls.iter().any(|call| {
-                    call.name == "publish" && call.context.to_ascii_lowercase().contains("event")
-                });
-                if publishes_event {
-                    continue;
-                }
+                let event_topics: Vec<String> = facts
+                    .method_calls
+                    .iter()
+                    .filter(|call| {
+                        call.name == "publish"
+                            && call.context.to_ascii_lowercase().contains("event")
+                    })
+                    .filter_map(|call| call.args.first())
+                    .map(|topic| topic.to_ascii_lowercase())
+                    .collect();
                 for mutation in facts.storage_mutations() {
                     let Some(key) = storage_key(mutation, &facts) else {
                         continue;
                     };
-                    if !mentions_privileged_key(key) {
+                    let hints = privileged_hints(key);
+                    if hints.is_empty() {
+                        continue;
+                    }
+                    let published = event_topics
+                        .iter()
+                        .any(|topic| hints.iter().any(|hint| topic.contains(hint)));
+                    if published {
                         continue;
                     }
                     let location = location_for(ctx, source, mutation.line, mutation.column);
@@ -89,9 +100,13 @@ impl Rule for MissingEvents {
     }
 }
 
-fn mentions_privileged_key(text: &str) -> bool {
+fn privileged_hints(text: &str) -> Vec<&'static str> {
     let lower = text.to_ascii_lowercase();
-    PRIVILEGED_KEY_HINTS.iter().any(|hint| lower.contains(hint))
+    PRIVILEGED_KEY_HINTS
+        .iter()
+        .copied()
+        .filter(|hint| lower.contains(hint))
+        .collect()
 }
 
 /// The storage-key argument of a mutation call, excluding value arguments.
@@ -151,6 +166,25 @@ mod tests {
             Box::new(MissingEvents),
         );
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn unrelated_event_does_not_suppress_privileged_write() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set_admin_and_deposit(env: Env, admin: Address, amount: i128) {
+                    env.storage().persistent().set(&DataKey::Admin, &admin);
+                    env.events().publish((symbol_short!("deposit"),), amount);
+                }
+            }
+            "#,
+            Box::new(MissingEvents),
+        );
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SS-010");
+        assert!(findings[0].evidence.contains("DataKey :: Admin"));
     }
 
     #[test]
