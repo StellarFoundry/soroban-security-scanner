@@ -203,7 +203,7 @@ fn scan_type(
 
     impl<'ast> Visit<'ast> for PathVisitor<'_> {
         fn visit_type_path(&mut self, node: &'ast syn::TypePath) {
-            if node.qself.is_none() {
+            if node.qself.is_none() && !is_external_crate_path(&node.path) {
                 if let Some(first) = node.path.segments.first() {
                     let name = first.ident.to_string();
                     if !QUALIFIED_ROOTS.contains(&name.as_str())
@@ -252,6 +252,26 @@ fn scan_type(
         found.line = span.0;
         found.column = span.1;
     }
+}
+
+/// A multi-segment path whose root is a crate or module name (`::root::...`, or
+/// a first segment starting with a lowercase letter or `_`, as in
+/// `soroban_sdk::Address`) is explicitly qualified. Its first segment is not a
+/// type, so it is never reported by that segment. Paths rooted at a type, such
+/// as `Amount::Inner`, are still checked.
+fn is_external_crate_path(path: &syn::Path) -> bool {
+    if path.segments.len() < 2 {
+        return false;
+    }
+    if path.leading_colon.is_some() {
+        return true;
+    }
+    path.segments.first().is_some_and(|first| {
+        matches!(
+            first.ident.to_string().chars().next(),
+            Some(character) if character.is_ascii_lowercase() || character == '_'
+        )
+    })
 }
 
 fn is_builtin(name: &str) -> bool {
@@ -512,6 +532,68 @@ mod tests {
             "#,
         );
         assert!(found.is_empty(), "got: {found:#?}");
+    }
+
+    #[test]
+    fn qualified_sdk_type_with_grouped_imports_is_resolved() {
+        let found = diagnostics(
+            r#"
+            use soroban_sdk::{contractimpl, Env};
+
+            #[contractimpl]
+            impl C {
+                pub fn set(env: Env, owner: soroban_sdk::Address) {
+                    let other: soroban_sdk::Address = owner;
+                    let _ = other;
+                }
+            }
+            "#,
+        );
+        assert!(found.is_empty(), "got: {found:#?}");
+    }
+
+    #[test]
+    fn qualified_sdk_type_without_imports_is_resolved() {
+        let found = diagnostics(
+            r#"
+            #[soroban_sdk::contractimpl]
+            impl C {
+                pub fn set(env: soroban_sdk::Env, owner: ::soroban_sdk::Address) {
+                    let other: soroban_sdk::Address = owner;
+                    let _ = other;
+                }
+            }
+            "#,
+        );
+        assert!(found.is_empty(), "got: {found:#?}");
+    }
+
+    #[test]
+    fn qualified_paths_still_check_generic_arguments_and_type_roots() {
+        let found = diagnostics(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn set(items: soroban_sdk::Vec<Missing>, inner: Amount::Inner, plain: Project) {
+                    let _ = (items, inner, plain);
+                }
+            }
+            "#,
+        );
+        for name in ["Missing", "Amount", "Project"] {
+            assert!(
+                found.iter().any(|diagnostic| diagnostic
+                    .message
+                    .contains(&format!("unresolved type `{name}`"))),
+                "missing {name}, got: {found:#?}"
+            );
+        }
+        assert!(
+            !found
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("`soroban_sdk`")),
+            "got: {found:#?}"
+        );
     }
 
     #[test]

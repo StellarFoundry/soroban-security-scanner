@@ -219,6 +219,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `TYPE-001` no longer reports qualified crate paths such as
+  `soroban_sdk::Address` as the unresolved type `soroban_sdk`, with or without
+  a grouped `use soroban_sdk::{...}` import. Unresolved single-segment project
+  types still warn (`#555`).
 - `fail_on = "none"` in a `--policy-file` now disables the gate instead of
   falling back to the default `high` threshold.
 - Compilation and TOML parsing were restored after the `syn` 3 and `toml` 1.x

@@ -64,7 +64,12 @@ Anything else is reported. Resolution has three outcomes:
   `unresolved type ...`.
 
 Only the first path segment is checked by this pass. A self-qualified type
-(`<T as Trait>::Assoc`) is skipped because its `qself` is ignored.
+(`<T as Trait>::Assoc`) is skipped because its `qself` is ignored. A
+multi-segment path rooted at a crate or module (`soroban_sdk::Address`,
+`::soroban_sdk::Address`, or any first segment starting with a lowercase letter
+or `_`) is explicitly qualified and is not reported by its first segment, with
+or without a matching `use`. Its generic arguments are still checked, and a path
+rooted at a type name (`Amount::Inner`) is still checked by that name.
 
 ### Examples
 
