@@ -1951,12 +1951,17 @@ fn merge_waiver_reports(mut reports: Vec<WaiverReport>) -> Vec<WaiverReport> {
     merged
 }
 
-/// Combines per-root statistics; rule counts are identical across roots.
+/// Combines per-root statistics.
+///
+/// Configured rule totals are identical across roots, but failures and time
+/// budget overruns happen per root, so those counts are summed.
 fn merge_stats(stats: &mut ScanStats, other: &ScanStats) {
     if stats.rules_run == 0 && stats.rules_skipped == 0 {
         stats.rules_run = other.rules_run;
         stats.rules_skipped = other.rules_skipped;
     }
+    stats.rules_failed += other.rules_failed;
+    stats.rules_timed_out += other.rules_timed_out;
     stats.files_analyzed += other.files_analyzed;
     stats.files_parsed += other.files_parsed;
     stats.files_failed += other.files_failed;
@@ -3185,6 +3190,58 @@ mod tests {
         assert_eq!(merged.rule_timings[0].status, RuleTimingStatus::Completed);
         let _ = std::fs::remove_dir_all(&root_a);
         let _ = std::fs::remove_dir_all(&root_b);
+    }
+
+    #[test]
+    fn merged_outcomes_sum_failed_and_timed_out_rule_counts() {
+        let (root_a, loaded_a) = project_with_source("panic-merge-a", "fn a() {}\n");
+        let (root_b, loaded_b) = project_with_source("panic-merge-b", "fn b() {}\n");
+        let mut registry = RuleRegistry::new();
+        registry.register(Box::new(PanickingRule::new())).unwrap();
+
+        let first = scan(&loaded_a, &registry, &ScanConfig::default());
+        let second = scan(&loaded_b, &registry, &ScanConfig::default());
+        assert_eq!(first.stats.rules_failed, 1);
+        assert_eq!(second.stats.rules_failed, 1);
+        let merged = merge(vec![first, second], &["a".to_string(), "b".to_string()]);
+
+        assert_eq!(merged.stats.rules_failed, 2);
+        assert_eq!(merged.stats.rules_timed_out, 0);
+        assert_eq!(merged.stats.rule_stats.len(), 1);
+        assert_eq!(merged.stats.rule_stats[0].rule_id, "SS-902");
+        assert_eq!(
+            merged.stats.rule_stats[0].skip_reason,
+            Some(RuleSkipReason::Panicked)
+        );
+
+        let (root_c, loaded_c) = project_with_source("slow-merge-c", "fn c() {}\n");
+        let mut slow_registry = RuleRegistry::new();
+        slow_registry
+            .register(Box::new(SleepingRule::new()))
+            .unwrap();
+        let budget = ScanConfig {
+            rules: crate::config::RulesConfig {
+                rule_time_budget_ms: Some(10),
+                ..crate::config::RulesConfig::default()
+            },
+            ..ScanConfig::default()
+        };
+        let third = scan(&loaded_c, &slow_registry, &budget);
+        let merged_slow = merge(
+            vec![third.clone(), third],
+            &["c".to_string(), "d".to_string()],
+        );
+
+        assert_eq!(merged_slow.stats.rules_timed_out, 2);
+        assert_eq!(merged_slow.stats.rules_failed, 0);
+        assert_eq!(
+            merged_slow.stats.rule_stats[0].skip_reason,
+            Some(RuleSkipReason::TimedOut)
+        );
+
+        let _ = std::fs::remove_dir_all(&root_a);
+        let _ = std::fs::remove_dir_all(&root_b);
+        let _ = std::fs::remove_dir_all(&root_c);
     }
 
     #[test]
