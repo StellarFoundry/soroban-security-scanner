@@ -141,9 +141,10 @@ pub fn implemented_routes() -> Vec<ApiRoute> {
             tag: "scans".to_string(),
             summary: "Submit an asynchronous scan job".to_string(),
             description: "Accepts a bounded JSON scan submission (`source` and an optional \
-                plain `.rs` file name) and enqueues it in the job store. Returns HTTP 202 \
-                with the generated `job_id` and initial `queued` status. Oversized payloads \
-                return HTTP 413 and a full job store returns HTTP 503."
+                plain `.rs` `file` name, defaulting to `input.rs`). Unknown fields are \
+                rejected with HTTP 400 `invalid_request`. Enqueues the scan in the job store \
+                and returns HTTP 202 with the generated `job_id` and initial `queued` status. \
+                Oversized payloads return HTTP 413 and a full job store returns HTTP 503."
                 .to_string(),
             authenticated: true,
             internal: false,
@@ -682,22 +683,29 @@ fn build_components() -> Value {
             },
             "ScanRequest": {
                 "type": "object",
-                "description": "Bounded scan submission payload accepted by `POST /v1/scans`.",
+                "description": "Bounded scan submission payload accepted by `POST /v1/scans`. Only `source` and the optional `file` are accepted; unknown fields are rejected with HTTP 400 `invalid_request`.",
                 "required": ["source"],
                 "properties": {
                     "source": {
                         "type": "string",
-                        "maxLength": MAX_REQUEST_FILE_BYTES,
-                        "description": "UTF-8 Rust/Soroban source text to scan in memory; never compiled or executed."
+                        "maxLength": crate::service::DEFAULT_MAX_PAYLOAD_BYTES,
+                        "description": "UTF-8 Rust/Soroban source text to scan in memory (default limit 1 MiB, bounded by the configured job payload limit); never compiled or executed."
                     },
                     "file": {
                         "type": "string",
-                        "maxLength": 128,
+                        "maxLength": crate::service::MAX_FILE_NAME_BYTES,
+                        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.rs$",
                         "default": "input.rs",
-                        "description": "Plain `.rs` file name without directories; defaults to `input.rs`."
+                        "description": "Optional plain `.rs` file name without directories; defaults to `input.rs` when omitted."
                     }
                 },
-                "additionalProperties": false
+                "additionalProperties": false,
+                "examples": [
+                    {
+                        "source": "pub fn f() {}",
+                        "file": "lib.rs"
+                    }
+                ]
             },
             "ScanJobStatus": {
                 "type": "object",

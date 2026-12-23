@@ -23,6 +23,30 @@ response schema:
 The public routes are derived from `soroban_scan_core::service::SERVED_ROUTES`,
 the canonical route table served by `ScanApi`. A contract test dispatches every
 documented operation to `ScanApi` and fails if any returns `404 not_found`.
+Another contract test submits the documented `ScanRequest` example to `ScanApi`
+and asserts it is accepted with `202 Accepted`.
+
+## Request body (`POST /v1/scans`)
+
+`ScanRequest` matches the `ScanSubmission` payload accepted by `ScanApi`:
+
+| Field | Type | Required | Limits / default |
+| ----- | ---- | -------- | ---------------- |
+| `source` | string | yes | UTF-8 Rust/Soroban source text; default maximum 1 MiB (`DEFAULT_MAX_PAYLOAD_BYTES`, bounded by the configured job payload limit). |
+| `file` | string | no | Plain `.rs` file name without directories; at most 128 bytes (`MAX_FILE_NAME_BYTES`), matching `^[A-Za-z0-9_-][A-Za-z0-9._-]*\.rs$`. Defaults to `input.rs` when omitted. |
+
+Unknown fields are rejected: `ScanRequest` sets `additionalProperties: false`
+and the service returns HTTP `400` with error code `invalid_request`. A valid
+payload is:
+
+```json
+{
+  "source": "pub fn f() {}",
+  "file": "lib.rs"
+}
+```
+
+Omitting `file` is valid and scans the source as `input.rs`.
 
 ## Internal endpoint exclusion
 
@@ -77,9 +101,10 @@ CI enforces three checks on every push and pull request:
 - **Opt-in:** generating or validating the OpenAPI contract is an explicit CLI
   or library action and performs no network I/O.
 - **Bounded:** the route table (`MAX_ROUTES = 64`), path length
-  (`MAX_PATH_LEN = 128`), request payload schemas (`MAX_REQUEST_FILES = 64`,
-  `MAX_REQUEST_FILE_BYTES = 256 KiB`), and rendered specification size
-  (`MAX_OPENAPI_BYTES = 256 KiB`) are strictly capped.
+  (`MAX_PATH_LEN = 128`), request payload schema (`source` up to the default
+  `DEFAULT_MAX_PAYLOAD_BYTES = 1 MiB`, `file` up to `MAX_FILE_NAME_BYTES = 128`),
+  and rendered specification size (`MAX_OPENAPI_BYTES = 256 KiB`) are strictly
+  capped.
 - **Free of secrets:** no environment variables, tokens, credentials, or host
   paths are read during generation, and validation rejects documents containing
   secret-like patterns.
