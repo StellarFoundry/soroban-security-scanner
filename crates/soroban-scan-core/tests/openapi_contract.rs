@@ -487,8 +487,7 @@ fn real_error_responses_match_openapi_api_error_schema() {
     );
 
     let unknown_route = api.handle(
-        &ApiRequest::new("DELETE", "/v1/scans", "")
-            .with_authorization(format!("Bearer {TOKEN}")),
+        &ApiRequest::new("DELETE", "/v1/scans", "").with_authorization(format!("Bearer {TOKEN}")),
     );
     assert_error_response_matches_openapi(
         &doc,
@@ -589,8 +588,7 @@ fn real_error_responses_match_openapi_api_error_schema() {
     );
 
     let unconfigured = ScanApi::new(ApiAuthConfig::default(), JobLimits::default());
-    let not_configured =
-        unconfigured.handle(&ApiRequest::new("GET", "/v1/jobs/job-1", ""));
+    let not_configured = unconfigured.handle(&ApiRequest::new("GET", "/v1/jobs/job-1", ""));
     assert_error_response_matches_openapi(
         &doc,
         schema,

@@ -2,19 +2,22 @@
 //!
 //! Type information is collected by the parser but was previously only visible
 //! to the parser itself. This module records the syntactically visible type of
-//! items, function parameters, and typed locals, keyed by the item name and the
-//! span of its declaration.
+//! items, function parameters, and locals, keyed by the item name and the span
+//! of its declaration.
 //!
-//! The environment performs no type inference. A name whose type is not written
-//! in the source is recorded as [`TypeInfo::Unknown`], and every lookup for a
-//! missing item or an out-of-scope span returns [`TypeInfo::Unknown`] instead of
-//! panicking. Callers must treat unknown as "not known", never as a guess.
+//! Locals with an explicit type annotation keep that type. Unannotated `let`
+//! bindings are inferred conservatively from literals, constructors, and
+//! local function return types, and every entry records its [`TypeSource`]. When
+//! inference is ambiguous (for example an unsuffixed integer literal, a call to
+//! an unknown helper, or conflicting definitions), the entry is
+//! [`TypeInfo::Unknown`] rather than a guess. Every lookup for a missing item or
+//! an out-of-scope span returns [`TypeInfo::Unknown`] instead of panicking.
 //!
 //! Environments are built once per source file and shared read-only through the
 //! [`AnalysisContext`](crate::context::AnalysisContext), so rule execution can
 //! never mutate them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use quote::ToTokens;
 use syn::spanned::Spanned;
@@ -192,6 +195,26 @@ impl MatchArm {
     }
 }
 
+/// Where a recorded type came from.
+///
+/// Explicit annotations and inferred types are kept distinct so callers can
+/// tell a type the source wrote from one the local inference pass derived.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeSource {
+    /// Written in the source (parameter, local annotation, item, or cast).
+    Annotation,
+    /// Inferred from a literal with a visible type (`true`, `1u64`, `"x"`).
+    Literal,
+    /// Inferred from a constructor or struct/enum literal.
+    Constructor,
+    /// Inferred from the declared return type of a local function.
+    FunctionReturn,
+    /// Copied from another visible binding.
+    Binding,
+    /// No type is known.
+    Unknown,
+}
+
 /// One declaration in the type environment.
 ///
 /// `scope_end_line` is the last line on which the declaration is in scope. A
@@ -208,6 +231,8 @@ pub struct TypeEntry {
     pub scope_end_line: usize,
     /// The type information recorded for the declaration.
     pub info: TypeInfo,
+    /// How the recorded type was obtained.
+    pub source: TypeSource,
 }
 
 /// An immutable map from `(item, span)` to [`TypeInfo`].
@@ -242,8 +267,11 @@ impl TypeEnvironment {
     pub fn from_file(file: &syn::File) -> Self {
         let mut environment = TypeEnvironment::new();
         collect_item_types(&file.items, &mut environment);
+        let mut types = SourceTypes::default();
+        collect_source_types(&file.items, &mut types);
         let mut visitor = TypeVisitor {
             environment: &mut environment,
+            types: &types,
             scopes: Vec::new(),
         };
         visitor.visit_file(file);
@@ -309,18 +337,11 @@ impl TypeEnvironment {
             .map(|entry| &entry.info)
     }
 
-    /// Looks up the type of `item` visible at `span`.
+    /// Looks up the visible entry for `item` at `span`.
     ///
     /// The innermost declaration that starts at or before `span` and whose scope
-    /// contains the queried line wins. Missing items, out-of-scope declarations,
-    /// and declarations without a written type all return [`TypeInfo::Unknown`].
-    pub fn lookup(&self, item: &str, span: SpanKey) -> TypeInfo {
-        self.lookup_entry(item, span)
-            .map(|entry| entry.info.clone())
-            .unwrap_or(TypeInfo::Unknown)
-    }
-
-    fn lookup_entry(&self, item: &str, span: SpanKey) -> Option<&TypeEntry> {
+    /// contains the queried line wins.
+    pub fn lookup_entry(&self, item: &str, span: SpanKey) -> Option<&TypeEntry> {
         let mut best: Option<&TypeEntry> = None;
         for entry in self.entries.values() {
             if entry.item != item {
@@ -334,6 +355,17 @@ impl TypeEnvironment {
             }
         }
         best
+    }
+
+    /// Looks up the type of `item` visible at `span`.
+    ///
+    /// The innermost declaration that starts at or before `span` and whose scope
+    /// contains the queried line wins. Missing items, out-of-scope declarations,
+    /// and declarations whose type is unknown all return [`TypeInfo::Unknown`].
+    pub fn lookup(&self, item: &str, span: SpanKey) -> TypeInfo {
+        self.lookup_entry(item, span)
+            .map(|entry| entry.info.clone())
+            .unwrap_or(TypeInfo::Unknown)
     }
 
     /// Convenience lookup by 1-based line and column.
@@ -378,6 +410,7 @@ fn collect_item_types(items: &[syn::Item], environment: &mut TypeEnvironment) {
                 span,
                 scope_end_line: usize::MAX,
                 info: TypeInfo::known(item),
+                source: TypeSource::Annotation,
             });
         }
     }
@@ -426,8 +459,264 @@ fn collect_enum(item: &syn::ItemEnum) -> EnumInfo {
     }
 }
 
+/// Local declarations and function return types used by conservative inference.
+#[derive(Default)]
+struct SourceTypes {
+    enums: BTreeSet<String>,
+    tuple_structs: BTreeSet<String>,
+    unit_structs: BTreeSet<String>,
+    returns: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl SourceTypes {
+    fn return_type(&self, name: &str) -> Option<&str> {
+        let types = self.returns.get(name)?;
+        if types.len() == 1 {
+            types.iter().next().map(String::as_str)
+        } else {
+            None
+        }
+    }
+}
+
+fn collect_source_types(items: &[syn::Item], out: &mut SourceTypes) {
+    for item in items {
+        match item {
+            syn::Item::Struct(item) => {
+                let name = item.ident.to_string();
+                match item.fields {
+                    syn::Fields::Unnamed(_) => {
+                        out.tuple_structs.insert(name);
+                    }
+                    syn::Fields::Unit => {
+                        out.unit_structs.insert(name);
+                    }
+                    syn::Fields::Named(_) => {}
+                }
+            }
+            syn::Item::Enum(item) => {
+                out.enums.insert(item.ident.to_string());
+            }
+            syn::Item::Fn(item) => record_return_type(&item.sig, out),
+            syn::Item::Impl(item) => {
+                for impl_item in &item.items {
+                    if let syn::ImplItem::Fn(function) = impl_item {
+                        record_return_type(&function.sig, out);
+                    }
+                }
+            }
+            syn::Item::Mod(module) => {
+                if let Some((_, nested)) = &module.content {
+                    collect_source_types(nested, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn record_return_type(signature: &syn::Signature, out: &mut SourceTypes) {
+    let Some(return_type) = rendered_return_type(signature) else {
+        // Keep the name present so a conflicting later definition cannot make
+        // an ambiguous return type look unambiguous.
+        out.returns.entry(signature.ident.to_string()).or_default();
+        return;
+    };
+    out.returns
+        .entry(signature.ident.to_string())
+        .or_default()
+        .insert(return_type);
+}
+
+fn rendered_return_type(signature: &syn::Signature) -> Option<String> {
+    let syn::ReturnType::Type(_, ty) = &signature.output else {
+        return Some("()".to_string());
+    };
+    let text = ty.to_token_stream().to_string();
+    let generic_names: BTreeSet<String> = signature
+        .generics
+        .params
+        .iter()
+        .filter_map(|param| match param {
+            syn::GenericParam::Type(param) => Some(param.ident.to_string()),
+            syn::GenericParam::Const(param) => Some(param.ident.to_string()),
+            syn::GenericParam::Lifetime(_) => None,
+        })
+        .collect();
+    let tokens: Vec<&str> = text
+        .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+        .filter(|token| !token.is_empty())
+        .collect();
+    if tokens
+        .iter()
+        .any(|token| *token == "Self" || generic_names.contains(*token))
+    {
+        return None;
+    }
+    if text.starts_with("impl ") {
+        return None;
+    }
+    Some(text)
+}
+
+fn is_type_like(name: &str) -> bool {
+    name != "Self"
+        && name
+            .chars()
+            .next()
+            .is_some_and(|character| character.is_ascii_uppercase())
+}
+
+fn is_integer_type(name: &str) -> bool {
+    matches!(
+        name,
+        "u8" | "u16"
+            | "u32"
+            | "u64"
+            | "u128"
+            | "u256"
+            | "usize"
+            | "i8"
+            | "i16"
+            | "i32"
+            | "i64"
+            | "i128"
+            | "i256"
+            | "isize"
+    )
+}
+
+fn infer_literal(literal: &syn::Lit) -> TypeInfo {
+    match literal {
+        syn::Lit::Bool(_) => TypeInfo::known("bool"),
+        syn::Lit::Char(_) => TypeInfo::known("char"),
+        syn::Lit::Str(_) => TypeInfo::known("&str"),
+        syn::Lit::Byte(_) => TypeInfo::known("u8"),
+        syn::Lit::ByteStr(_) => TypeInfo::known("&[u8]"),
+        syn::Lit::Int(value) => {
+            let suffix = value.suffix();
+            if is_integer_type(suffix) {
+                TypeInfo::known(suffix)
+            } else {
+                TypeInfo::Unknown
+            }
+        }
+        syn::Lit::Float(value) => {
+            let suffix = value.suffix();
+            if matches!(suffix, "f32" | "f64") {
+                TypeInfo::known(suffix)
+            } else {
+                TypeInfo::Unknown
+            }
+        }
+        _ => TypeInfo::Unknown,
+    }
+}
+
+fn path_segments(path: &syn::Path) -> Vec<String> {
+    path.segments
+        .iter()
+        .map(|segment| segment.ident.to_string())
+        .collect()
+}
+
+/// Infers a type for an unannotated initializer, returning `Unknown` whenever
+/// more than one interpretation is possible.
+fn infer_initializer(
+    expr: &syn::Expr,
+    environment: &TypeEnvironment,
+    types: &SourceTypes,
+) -> (TypeInfo, TypeSource) {
+    match expr {
+        syn::Expr::Lit(literal) => {
+            let info = infer_literal(&literal.lit);
+            let source = if info.is_known() {
+                TypeSource::Literal
+            } else {
+                TypeSource::Unknown
+            };
+            (info, source)
+        }
+        syn::Expr::Paren(inner) => infer_initializer(&inner.expr, environment, types),
+        syn::Expr::Group(inner) => infer_initializer(&inner.expr, environment, types),
+        syn::Expr::Unary(unary) if matches!(unary.op, syn::UnOp::Neg(_) | syn::UnOp::Not(_)) => {
+            infer_initializer(&unary.expr, environment, types)
+        }
+        syn::Expr::Cast(cast) => (
+            TypeInfo::known(cast.ty.to_token_stream().to_string()),
+            TypeSource::Annotation,
+        ),
+        syn::Expr::Path(path) => {
+            let segments = path_segments(&path.path);
+            match segments.as_slice() {
+                [name] => {
+                    if types.unit_structs.contains(name) {
+                        (TypeInfo::known(name), TypeSource::Constructor)
+                    } else {
+                        let info = environment.lookup(name, SpanKey::start_of(expr));
+                        if info.is_known() {
+                            (info, TypeSource::Binding)
+                        } else {
+                            (TypeInfo::Unknown, TypeSource::Unknown)
+                        }
+                    }
+                }
+                [.., base, variant] if types.enums.contains(base) && is_type_like(variant) => {
+                    (TypeInfo::known(base), TypeSource::Constructor)
+                }
+                _ => (TypeInfo::Unknown, TypeSource::Unknown),
+            }
+        }
+        syn::Expr::Struct(expr) => {
+            let segments = path_segments(&expr.path);
+            let name = match segments.as_slice() {
+                [.., base, variant] if types.enums.contains(base) && is_type_like(variant) => {
+                    Some(base.clone())
+                }
+                [.., name] if is_type_like(name) => Some(name.clone()),
+                _ => None,
+            };
+            match name {
+                Some(name) => (TypeInfo::known(name), TypeSource::Constructor),
+                None => (TypeInfo::Unknown, TypeSource::Unknown),
+            }
+        }
+        syn::Expr::Call(call) => {
+            let syn::Expr::Path(path) = &*call.func else {
+                return (TypeInfo::Unknown, TypeSource::Unknown);
+            };
+            let segments = path_segments(&path.path);
+            match segments.as_slice() {
+                [name] => {
+                    if types.tuple_structs.contains(name) {
+                        return (TypeInfo::known(name), TypeSource::Constructor);
+                    }
+                    match types.return_type(name) {
+                        Some(return_type) => {
+                            (TypeInfo::known(return_type), TypeSource::FunctionReturn)
+                        }
+                        None => (TypeInfo::Unknown, TypeSource::Unknown),
+                    }
+                }
+                [.., owner, member] => {
+                    if member == "new" && is_type_like(owner) {
+                        return (TypeInfo::known(owner), TypeSource::Constructor);
+                    }
+                    if types.enums.contains(owner) && is_type_like(member) {
+                        return (TypeInfo::known(owner), TypeSource::Constructor);
+                    }
+                    (TypeInfo::Unknown, TypeSource::Unknown)
+                }
+                _ => (TypeInfo::Unknown, TypeSource::Unknown),
+            }
+        }
+        _ => (TypeInfo::Unknown, TypeSource::Unknown),
+    }
+}
+
 struct TypeVisitor<'a> {
     environment: &'a mut TypeEnvironment,
+    types: &'a SourceTypes,
     scopes: Vec<usize>,
 }
 
@@ -436,12 +725,13 @@ impl TypeVisitor<'_> {
         self.scopes.last().copied().unwrap_or(usize::MAX)
     }
 
-    fn record(&mut self, item: String, span: SpanKey, info: TypeInfo) {
+    fn record(&mut self, item: String, span: SpanKey, info: TypeInfo, source: TypeSource) {
         self.environment.insert(TypeEntry {
             item,
             span,
             scope_end_line: self.current_scope_end(),
             info,
+            source,
         });
     }
 
@@ -456,6 +746,7 @@ impl TypeVisitor<'_> {
                     span: SpanKey::start_of(&tp.ident),
                     scope_end_line,
                     info: TypeInfo::Unknown,
+                    source: TypeSource::Unknown,
                 });
             }
         }
@@ -471,10 +762,8 @@ impl TypeVisitor<'_> {
                 ty => {
                     let rendered = ty.to_token_stream().to_string();
                     let base = rendered.trim();
-                    let is_bare_generic = signature
-                        .generics
-                        .type_params()
-                        .any(|tp| tp.ident == base);
+                    let is_bare_generic =
+                        signature.generics.type_params().any(|tp| tp.ident == base);
                     if is_bare_generic {
                         TypeInfo::Unknown
                     } else {
@@ -489,6 +778,7 @@ impl TypeVisitor<'_> {
                 span: SpanKey::start_of(&*typed.pat),
                 scope_end_line,
                 info,
+                source: TypeSource::Annotation,
             });
         }
     }
@@ -908,6 +1198,7 @@ impl<'ast> Visit<'ast> for TypeVisitor<'_> {
                     span: binding.span,
                     scope_end_line: arm_end_line,
                     info: binding.ty,
+                    source: TypeSource::Annotation,
                 });
             }
             self.scopes.push(arm_end_line);
@@ -925,16 +1216,20 @@ impl<'ast> Visit<'ast> for TypeVisitor<'_> {
                         pattern.ident.to_string(),
                         SpanKey::start_of(&*typed.pat),
                         TypeInfo::known(typed.ty.to_token_stream().to_string()),
+                        TypeSource::Annotation,
                     );
                 }
             }
             syn::Pat::Ident(pattern) => {
-                // An unannotated local still shadows an earlier declaration.
-                // Its type is unknown rather than inferred.
+                let (info, source) = match &node.init {
+                    Some(init) => infer_initializer(&init.expr, self.environment, self.types),
+                    None => (TypeInfo::Unknown, TypeSource::Unknown),
+                };
                 self.record(
                     pattern.ident.to_string(),
                     SpanKey::start_of(&node.pat),
-                    TypeInfo::Unknown,
+                    info,
+                    source,
                 );
             }
             _ => {}
@@ -1045,7 +1340,7 @@ mod tests {
         let environment = environment(
             "struct Wrapper<T> { value: T }\n\
              fn generic<T>(value: T, addr: Address) {\n    let _ = (value, addr);\n}\n\
-             fn concrete() { let v: Vec<Address> = Vec::new(&env); let _ = v; }\n"
+             fn concrete() { let v: Vec<Address> = Vec::new(&env); let _ = v; }\n",
         );
         // Unconstrained generic param type should not be guessed as a concrete type.
         let t_param = environment
@@ -1053,12 +1348,21 @@ mod tests {
             .find(|e| e.item == "T" && e.info == TypeInfo::Unknown)
             .expect("T entry");
         assert_eq!(t_param.info, TypeInfo::Unknown);
-        let value = environment.entries().find(|e| e.item == "value").expect("value entry");
+        let value = environment
+            .entries()
+            .find(|e| e.item == "value")
+            .expect("value entry");
         assert_eq!(value.info, TypeInfo::Unknown);
         // Concrete parameter/type annotations remain known.
-        let addr = environment.entries().find(|e| e.item == "addr").expect("addr entry");
+        let addr = environment
+            .entries()
+            .find(|e| e.item == "addr")
+            .expect("addr entry");
         assert_eq!(addr.info, TypeInfo::known("Address"));
-        let v = environment.entries().find(|e| e.item == "v").expect("v entry");
+        let v = environment
+            .entries()
+            .find(|e| e.item == "v")
+            .expect("v entry");
         assert!(matches!(v.info, TypeInfo::Known(_)));
         let rendered = v.info.name().unwrap_or_default().replace(' ', "");
         assert_eq!(rendered, "Vec<Address>");

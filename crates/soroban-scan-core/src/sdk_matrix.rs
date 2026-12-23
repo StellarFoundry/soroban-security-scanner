@@ -52,8 +52,8 @@ fn version_in_requirement(requirement: &str) -> Option<(u64, u64, u64)> {
 /// has a single version. `None` means the requirement is undecidable from its
 /// bounds and should be left alone.
 fn requirement_supported(requirement: &str) -> Option<bool> {
-    let mut lower = None;
-    let mut upper = None;
+    let mut lower: Option<(u64, u64, u64)> = None;
+    let mut upper: Option<(u64, u64, u64)> = None;
     for clause in requirement
         .split(',')
         .map(str::trim)

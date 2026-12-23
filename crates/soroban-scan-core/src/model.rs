@@ -311,9 +311,6 @@ pub enum DiagnosticCode {
     /// Re-export resolution reached its configured depth cap.
     #[serde(rename = "CALL-003")]
     ReexportDepthLimit,
-    /// An intra-file helper edge is unresolved, ambiguous, or truncated.
-    #[serde(rename = "CALL-001")]
-    CallGraphIncomplete,
 }
 
 impl DiagnosticCode {
@@ -357,7 +354,6 @@ impl DiagnosticCode {
             DiagnosticCode::CallGraphUnresolved => "CALL-001",
             DiagnosticCode::ReexportCycle => "CALL-002",
             DiagnosticCode::ReexportDepthLimit => "CALL-003",
-            DiagnosticCode::CallGraphIncomplete => "CALL-001",
         }
     }
 }

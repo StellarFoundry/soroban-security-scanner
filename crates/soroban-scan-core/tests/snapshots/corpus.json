@@ -446,7 +446,10 @@
         "findings": 2
       }
     ],
-    "rule_stats_omitted": 0
+    "rule_stats_omitted": 0,
+    "recursive_call_cycles": 0,
+    "call_graph_truncated": false,
+    "call_graph_truncated_summaries": 0
   },
   "effective_config": {
     "min_severity": "info",
@@ -462,6 +465,7 @@
     "follow_symlinks": false,
     "deadline_ms": null,
     "minimum_soroban_sdk": "21.0.0",
+    "call_graph_max_depth": 8,
     "suppressions": [],
     "waivers": [],
     "redact": [],

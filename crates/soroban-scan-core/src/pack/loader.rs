@@ -7,11 +7,11 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+pub use crate::pack::manifest::MAX_PACK_RULES;
 use crate::pack::manifest::{
     PackCapability, PackManifest, PackManifestError, MAX_PACK_MANIFEST_BYTES,
     MAX_PACK_SIGNATURE_BYTES,
 };
-pub use crate::pack::manifest::MAX_PACK_RULES;
 use crate::pack::signing::{
     DetachedSignature, KeyRing, PackVerificationError, PackVerifier, VerificationPolicy,
     VerificationResult,

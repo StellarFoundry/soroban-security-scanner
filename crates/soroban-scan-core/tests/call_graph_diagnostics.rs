@@ -14,7 +14,7 @@ fn scanner_reports_unresolved_calls_at_the_actual_span_without_source_text() {
     let diagnostics: Vec<_> = outcome
         .diagnostics
         .iter()
-        .filter(|d| d.code == DiagnosticCode::CallGraphIncomplete)
+        .filter(|d| d.code == DiagnosticCode::CallGraphUnresolved)
         .collect();
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0].line, Some(3));
@@ -46,5 +46,5 @@ fn scanner_reports_ambiguity_instead_of_selecting_an_impl() {
     assert!(outcome
         .diagnostics
         .iter()
-        .any(|d| d.code == DiagnosticCode::CallGraphIncomplete && d.message.contains("ambiguous")));
+        .any(|d| d.code == DiagnosticCode::CallGraphUnresolved && d.message.contains("ambiguous")));
 }

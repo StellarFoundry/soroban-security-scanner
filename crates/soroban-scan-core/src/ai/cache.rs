@@ -347,6 +347,7 @@ mod tests {
     use std::cell::Cell;
 
     use super::*;
+    use crate::ai::RuleGuidance;
     use crate::category::Category;
     use crate::confidence::Confidence;
     use crate::finding::{Finding, SourceLocation};

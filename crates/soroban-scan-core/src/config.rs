@@ -546,6 +546,9 @@ pub struct ScanConfig {
     pub deadline_ms: Option<u64>,
     /// Minimum supported `soroban-sdk` version for the SS-015 policy check.
     pub minimum_soroban_sdk: String,
+    /// Maximum call-graph summary propagation depth. Clamped to the hard bound
+    /// in `analysis::call_graph`.
+    pub call_graph_max_depth: usize,
     /// Path- and rule-scoped suppressions.
     pub suppressions: Vec<SuppressionRule>,
     /// Time-limited, owned suppressions. Expired waivers stop applying and are
@@ -580,6 +583,7 @@ impl Default for ScanConfig {
             follow_symlinks: false,
             deadline_ms: None,
             minimum_soroban_sdk: "21.0.0".to_string(),
+            call_graph_max_depth: crate::analysis::call_graph_cycles::DEFAULT_CALL_GRAPH_DEPTH,
             suppressions: Vec::new(),
             waivers: Vec::new(),
             redact: Vec::new(),

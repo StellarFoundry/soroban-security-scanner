@@ -178,6 +178,12 @@ pub struct ScanStats {
     pub rule_stats: Vec<RuleStat>,
     /// Per-rule statistics omitted because [`MAX_RULE_STATS`] was reached.
     pub rule_stats_omitted: usize,
+    /// Recursive call-graph strongly connected components detected.
+    pub recursive_call_cycles: usize,
+    /// True when any call-graph function, edge, or summary bound was reached.
+    pub call_graph_truncated: bool,
+    /// Per-function call summaries truncated at the configured depth.
+    pub call_graph_truncated_summaries: usize,
 }
 
 /// Outcome of one rule execution for the opt-in timing breakdown.
@@ -1254,6 +1260,21 @@ pub fn scan_with_hooks(
         diagnostics.extend(taint_diagnostics);
     }
 
+    let call_limits =
+        crate::analysis::call_graph_cycles::CallGraphLimits::new(config.call_graph_max_depth);
+    let mut recursive_call_cycles = 0usize;
+    let mut call_graph_truncated = false;
+    let mut call_graph_truncated_summaries = 0usize;
+    for source in &loaded.sources {
+        let graph = crate::analysis::call_graph_cycles::CallGraph::from_source_with_limits(
+            source,
+            call_limits,
+        );
+        recursive_call_cycles += graph.cycles.len();
+        call_graph_truncated |= graph.truncated;
+        call_graph_truncated_summaries += graph.truncated_summaries;
+    }
+
     let mut stats = ScanStats {
         analysis_mode,
         files_analyzed: loaded.sources.len(),
@@ -1272,6 +1293,9 @@ pub fn scan_with_hooks(
             .filter(|source| source.is_generated())
             .count(),
         generated_files_excluded: loaded.generated_files_excluded,
+        recursive_call_cycles,
+        call_graph_truncated,
+        call_graph_truncated_summaries,
         ..ScanStats::default()
     };
     stats.files_failed = stats.files_analyzed - stats.files_parsed;
@@ -1978,6 +2002,9 @@ fn merge_stats(stats: &mut ScanStats, other: &ScanStats) {
     stats.generated_files_marked += other.generated_files_marked;
     stats.generated_files_excluded += other.generated_files_excluded;
     stats.rule_stats_omitted += other.rule_stats_omitted;
+    stats.recursive_call_cycles += other.recursive_call_cycles;
+    stats.call_graph_truncated |= other.call_graph_truncated;
+    stats.call_graph_truncated_summaries += other.call_graph_truncated_summaries;
     for (category, count) in &other.findings_by_category {
         *stats
             .findings_by_category

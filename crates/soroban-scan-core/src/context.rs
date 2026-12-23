@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use crate::analysis::call_graph::{build_call_graph, CallGraph};
 use crate::analysis::cfg::{build_function_cfg, ControlFlowGraph};
 use crate::analysis::effects::{EffectProgram, EffectSummary};
-use crate::analysis::type_env::TypeEnvironment;
+use crate::analysis::type_env::{SpanKey, TypeEntry, TypeEnvironment};
 use crate::model::Project;
 use crate::rules::util::{
     cast_facts, facts_from_block_with_imports, facts_from_file_with_imports,
@@ -349,6 +349,20 @@ impl<'a> AnalysisContext<'a> {
         lock_cache(&self.cache).call_graph = Some(Arc::clone(&computed));
         computed
     }
+
+    /// Returns the visible binding entry for `item` at a 1-based line/column,
+    /// including the inferred or annotated source of its type.
+    pub fn binding_type(
+        &self,
+        source: &ParsedSource,
+        item: &str,
+        line: usize,
+        column: usize,
+    ) -> Option<TypeEntry> {
+        self.type_environment(source)
+            .lookup_entry(item, SpanKey::new(line, column))
+            .cloned()
+    }
 }
 
 /// Normalizes `.` and `..` components without touching the filesystem.
@@ -523,6 +537,35 @@ mod tests {
         assert!(Arc::ptr_eq(&first, &second), "call graph must be memoized");
         assert_eq!(first.cross_file_edges().count(), 1);
         assert!(first.function_by_path("crate::helpers::assist").is_some());
+    }
+
+    #[test]
+    fn binding_type_exposes_inferred_type_and_source() {
+        let project = project();
+        let sources = vec![parsed(
+            "src/lib.rs",
+            "fn f() {\n    let amount = 5u64;\n    let unknown = external();\n    let _ = (amount, unknown);\n}",
+        )];
+        let ctx = AnalysisContext::new(&project, &sources, "20.0.0");
+        let amount = ctx
+            .binding_type(&sources[0], "amount", 3, 5)
+            .expect("inferred binding");
+        assert_eq!(
+            amount.info,
+            crate::analysis::type_env::TypeInfo::known("u64")
+        );
+        assert_eq!(
+            amount.source,
+            crate::analysis::type_env::TypeSource::Literal
+        );
+        let unknown = ctx
+            .binding_type(&sources[0], "unknown", 4, 5)
+            .expect("unknown binding");
+        assert_eq!(unknown.info, crate::analysis::type_env::TypeInfo::Unknown);
+        assert_eq!(
+            unknown.source,
+            crate::analysis::type_env::TypeSource::Unknown
+        );
     }
 
     #[test]

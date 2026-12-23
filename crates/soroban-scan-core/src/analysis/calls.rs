@@ -176,7 +176,7 @@ impl DiagnosticGroups {
             .take(MAX_CALL_DIAGNOSTICS)
             .map(|((path, kind), (count, line, column))| {
                 Diagnostic::info(
-                    DiagnosticCode::CallGraphIncomplete,
+                    DiagnosticCode::CallGraphUnresolved,
                     format!("{count} {kind} helper call site(s); helper effects are incomplete"),
                     Some(path),
                 )
@@ -185,7 +185,7 @@ impl DiagnosticGroups {
             .collect();
         if omitted > 0 {
             diagnostics.push(Diagnostic::info(
-                DiagnosticCode::CallGraphIncomplete,
+                DiagnosticCode::CallGraphUnresolved,
                 format!("{omitted} additional helper call site(s) omitted"),
                 None,
             ));

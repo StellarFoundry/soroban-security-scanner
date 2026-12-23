@@ -146,9 +146,29 @@ pub(crate) fn escape_markdown(value: &str) -> String {
     escaped
 }
 
+/// Whether a character is allowed by XML 1.0 (including character references).
+///
+/// XML 1.0 forbids C0 controls other than tab, LF, and CR, and also excludes the
+/// non-characters U+FFFE and U+FFFF.
+fn is_xml_1_0_char(character: char) -> bool {
+    matches!(
+        character,
+        '\u{9}' | '\u{A}' | '\u{D}'
+            | '\u{20}'..='\u{D7FF}'
+            | '\u{E000}'..='\u{FFFD}'
+            | '\u{10000}'..='\u{10FFFF}'
+    )
+}
+
 /// Escapes text for XML element content and attributes.
+///
+/// XML 1.0-invalid control characters are stripped before escaping because they
+/// cannot be represented in XML 1.0 even as character references.
 fn escape_xml(value: &str) -> String {
     value
+        .chars()
+        .filter(|character| is_xml_1_0_char(*character))
+        .collect::<String>()
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -616,6 +636,12 @@ struct StatsSummary {
     rule_stats: Vec<RuleStatSummary>,
     /// Per-rule statistics omitted at the hard cap.
     rule_stats_omitted: usize,
+    /// Recursive call-graph strongly connected components detected.
+    recursive_call_cycles: usize,
+    /// True when any call-graph bound was reached.
+    call_graph_truncated: bool,
+    /// Per-function call summaries truncated at the configured depth.
+    call_graph_truncated_summaries: usize,
 }
 
 /// One rule's execution statistics in JSON reports.
@@ -757,6 +783,9 @@ pub fn render_json_with_baseline(
                 })
                 .collect(),
             rule_stats_omitted: outcome.stats.rule_stats_omitted,
+            recursive_call_cycles: outcome.stats.recursive_call_cycles,
+            call_graph_truncated: outcome.stats.call_graph_truncated,
+            call_graph_truncated_summaries: outcome.stats.call_graph_truncated_summaries,
         },
         effective_config: &outcome.config,
         baseline,

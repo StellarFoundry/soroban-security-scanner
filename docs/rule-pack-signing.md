@@ -77,6 +77,9 @@ schema, versions, identifiers, unique IDs and capabilities, and checksums.
 `check_compatibility` additionally checks a scanner's version against the
 inclusive min/max bounds and confirms it provides each required capability.
 Manifest input is capped at 10 MiB (`MAX_PACK_MANIFEST_BYTES`, shared by manifest parsing, loader, registry, verifier, and CLI). Detached signature files are capped at 16 KiB (`MAX_PACK_SIGNATURE_BYTES`, shared by loader, verifier, and CLI).
+Malformed or non-stable version strings are rejected rather than treated as
+compatible, so compatibility is never guessed. Manifest input is capped at
+10 MiB before TOML parsing. Detached signature files are capped at 16 KiB.
 
 ### Rule checksums
 
@@ -178,7 +181,7 @@ If a private key is leaked or compromised:
 
 ## Safe loading and conformance tests
 
-`PackLoader::load_dir` verifies signatures (fail-closed by default), rejects symlinks and oversized files, validates rule metadata, and enforces `pack.min_scanner_version <= current_version`.
+`PackLoader::load_dir` verifies signatures (fail-closed by default), rejects symlinks and oversized files, validates rule metadata, and enforces `pack.min_scanner_version <= current_version <= pack.max_scanner_version` (when an upper bound is declared) plus required scanner capabilities.
 
 To run the pack signing and conformance suites locally:
 
