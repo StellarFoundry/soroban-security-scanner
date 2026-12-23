@@ -140,7 +140,9 @@ pub fn redact(outcome: &ScanOutcome, fields: &[RedactionField]) -> ScanOutcome {
         if has(fields, RedactionField::SuppressionReason) {
             suppression.reason = suppression.reason.as_deref().map(redact_text);
         }
-        if has(fields, RedactionField::SuppressionFile) {
+        if has(fields, RedactionField::SuppressionFile)
+            || has(fields, RedactionField::FindingLocationFile)
+        {
             let file = suppression.file_label();
             suppression.file = redact_text(&file).into();
         }
@@ -183,7 +185,9 @@ fn redact_suppression_info(info: &mut crate::engine::SuppressionInfo, fields: &[
     if has(fields, RedactionField::SuppressionReason) {
         info.reason = info.reason.as_deref().map(redact_text);
     }
-    if has(fields, RedactionField::SuppressionFile) {
+    if has(fields, RedactionField::SuppressionFile)
+        || has(fields, RedactionField::FindingLocationFile)
+    {
         info.file = redact_text(&info.file);
         info.path = info.path.as_deref().map(redact_text);
     }

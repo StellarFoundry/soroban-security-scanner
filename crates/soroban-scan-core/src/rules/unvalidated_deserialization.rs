@@ -66,17 +66,7 @@ fn is_deserializer(name: &str) -> bool {
 fn is_result_handler(name: &str) -> bool {
     matches!(
         name,
-        "unwrap"
-            | "expect"
-            | "unwrap_or"
-            | "unwrap_or_else"
-            | "unwrap_or_default"
-            | "ok"
-            | "ok_or"
-            | "ok_or_else"
-            | "map"
-            | "map_err"
-            | "to_result"
+        "unwrap_or" | "unwrap_or_else" | "unwrap_or_default" | "ok_or" | "ok_or_else" | "to_result"
     )
 }
 
@@ -376,6 +366,12 @@ fn truncate(text: &str, max: usize) -> String {
 mod tests {
     use super::*;
     use crate::rules::test_support::scan_rule;
+
+    #[test]
+    fn unwrap_and_expect_are_not_result_handlers() {
+        assert!(!is_result_handler("unwrap"));
+        assert!(!is_result_handler("expect"));
+    }
 
     #[test]
     fn flags_from_xdr_of_parameter_bytes() {

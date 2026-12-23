@@ -1184,10 +1184,12 @@ pub fn module_path_for(path: &Path, crate_root: &Path) -> String {
         .map(|c| c.as_os_str().to_string_lossy().to_string())
         .collect();
 
-    let start = comps.iter().position(|c| c == "src");
-    let mut parts: Vec<String> = match start {
-        Some(idx) => comps[idx + 1..].to_vec(),
-        None => comps.clone(),
+    let mut parts: Vec<String> = if path.strip_prefix(crate_root).is_ok() {
+        comps
+    } else {
+        // A failed root match must not guess at an arbitrary ancestor `src`.
+        // Keep the path opaque rather than leaking host layout into reports.
+        Vec::new()
     };
 
     if let Some(last) = parts.last_mut() {
@@ -3115,6 +3117,12 @@ fn available_in_production() {}
             module_path_for(Path::new("/proj/src/foo/mod.rs"), root),
             "crate::foo"
         );
+    }
+
+    #[test]
+    fn failed_root_match_does_not_search_for_an_ancestor_src() {
+        let path = Path::new("/home/user/src/project/crates/vault/src/lib.rs");
+        assert_eq!(module_path_for(path, Path::new("/different/root")), "crate");
     }
 
     #[test]

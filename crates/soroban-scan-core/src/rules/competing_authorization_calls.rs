@@ -56,11 +56,17 @@ impl Rule for CompetingAuthorizationCalls {
                 let facts = ctx.facts_for_function(source, &func);
                 let mut actors = BTreeSet::new();
                 let mut first = None;
-                for call in &facts.method_calls {
+                for call in facts.method_calls.iter().chain(facts.function_calls.iter()) {
                     if call.name != "require_auth" && call.name != "require_auth_for_args" {
                         continue;
                     }
-                    let actor = call.context.trim();
+                    let actor = if call.context.ends_with("::require_auth")
+                        || call.context.ends_with("::require_auth_for_args")
+                    {
+                        call.args.first().map(String::as_str).unwrap_or("")
+                    } else {
+                        call.context.trim()
+                    };
                     if actor.is_empty() {
                         continue;
                     }
@@ -110,6 +116,23 @@ mod tests {
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].rule_id, "SS-037");
         assert!(findings[0].evidence.contains("distinct actors"));
+    }
+
+    #[test]
+    fn flags_two_distinct_ufcs_actors() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn move_funds(env: Env, from: Address, to: Address) {
+                    Address::require_auth(&from);
+                    Address::require_auth(&to);
+                }
+            }
+            "#,
+            Box::new(CompetingAuthorizationCalls),
+        );
+        assert_eq!(findings.len(), 1);
     }
 
     #[test]
