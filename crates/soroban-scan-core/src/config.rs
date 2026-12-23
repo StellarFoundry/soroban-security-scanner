@@ -195,6 +195,29 @@ impl AnalysisMode {
 /// Literal that matches every rule in a configured suppression.
 pub const ALL_SUPPRESSION_RULES: &str = "all";
 
+/// Normalizes a repository-relative suppression or waiver glob to the path
+/// form used by finding locations.
+pub(crate) fn normalize_suppression_glob(path: &str) -> String {
+    let mut normalized = path.trim().replace('\\', "/");
+    while normalized.starts_with("./") {
+        normalized.drain(..2);
+    }
+
+    let had_trailing_slash = normalized.ends_with('/');
+    while normalized.ends_with('/') {
+        normalized.pop();
+    }
+    if had_trailing_slash && !normalized.ends_with("/**") {
+        if normalized.is_empty() {
+            normalized.push_str("**");
+        } else {
+            normalized.push_str("/**");
+        }
+    }
+
+    normalized
+}
+
 /// Returns true when `token` is a valid `SS-###` rule id.
 pub fn is_valid_rule_id(token: &str) -> bool {
     let token = token.trim();
@@ -224,7 +247,8 @@ pub struct SuppressionRule {
 impl SuppressionRule {
     /// Validates the path and rule.
     pub fn validate(&self) -> Result<(), String> {
-        let path = self.path.trim();
+        let normalized_path = normalize_suppression_glob(&self.path);
+        let path = normalized_path.as_str();
         if path.is_empty() {
             return Err("path must not be empty".to_string());
         }
