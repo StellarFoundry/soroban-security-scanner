@@ -61,6 +61,8 @@ const HANDLERS: &[&str] = &[
     "unwrap_or_default",
     "is_some",
     "is_none",
+    "is_some_and",
+    "is_none_or",
     "is_ok",
     "is_err",
     "ok_or",
@@ -265,6 +267,42 @@ mod tests {
             Box::new(IgnoredCheckedResult),
         );
         assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn does_not_flag_is_some_and_or_is_none_or_predicates() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn add(env: Env, amount: i128, limit: i128) -> bool {
+                    let ok = amount.checked_add(1).is_some_and(|v| v > limit);
+                    let safe = amount.checked_sub(1).is_none_or(|v| v == 0);
+                    ok && safe
+                }
+            }
+            "#,
+            Box::new(IgnoredCheckedResult),
+        );
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn flags_discarded_results_alongside_predicate_handlers() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn add(env: Env, amount: i128, limit: i128) -> bool {
+                    amount.checked_add(1);
+                    amount.checked_add(2).is_some_and(|v| v > limit)
+                }
+            }
+            "#,
+            Box::new(IgnoredCheckedResult),
+        );
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].evidence.contains("checked_add"));
     }
 
     #[test]
