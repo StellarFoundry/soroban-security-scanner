@@ -16,7 +16,9 @@ use serde::Serialize;
 
 use crate::analysis::cfg::{self, ControlFlowGraph};
 use crate::confidence::Confidence;
-use crate::config::{AnalysisMode, ScanConfig, SuppressionRule, WaiverRule};
+use crate::config::{
+    normalize_suppression_glob, AnalysisMode, ScanConfig, SuppressionRule, WaiverRule,
+};
 use crate::context::AnalysisContext;
 use crate::error::ScanError;
 use crate::finding::{ExploitabilityContext, Finding};
@@ -761,12 +763,12 @@ fn compile_config_suppressions(
     let mut indexed: Vec<&SuppressionRule> = config.suppressions.iter().collect();
     indexed.sort_by(|a, b| {
         (
-            a.path.trim(),
+            normalize_suppression_glob(&a.path),
             a.rule_label(),
             a.reason.as_deref().unwrap_or_default(),
         )
             .cmp(&(
-                b.path.trim(),
+                normalize_suppression_glob(&b.path),
                 b.rule_label(),
                 b.reason.as_deref().unwrap_or_default(),
             ))
@@ -782,10 +784,11 @@ fn compile_config_suppressions(
                 .filter(|reason| !reason.is_empty());
             let (matcher, rule_text, path) = match rule.validate() {
                 Ok(()) => {
-                    let matcher = Glob::new(rule.path.trim())
+                    let path = normalize_suppression_glob(&rule.path);
+                    let matcher = Glob::new(&path)
                         .ok()
                         .map(|glob| glob.compile_matcher());
-                    (matcher, rule.rule_label(), rule.path.trim().to_string())
+                    (matcher, rule.rule_label(), path)
                 }
                 Err(error) => {
                     diagnostics.push(Diagnostic::warning(
@@ -796,7 +799,11 @@ fn compile_config_suppressions(
                         ),
                         None,
                     ));
-                    (None, rule.rule_label(), rule.path.trim().to_string())
+                    (
+                        None,
+                        rule.rule_label(),
+                        normalize_suppression_glob(&rule.path),
+                    )
                 }
             };
             CompiledConfigSuppression {
@@ -846,14 +853,14 @@ fn compile_waivers(
     let mut indexed: Vec<&WaiverRule> = config.waivers.iter().collect();
     indexed.sort_by(|a, b| {
         (
-            a.path.trim(),
+            normalize_suppression_glob(&a.path),
             a.rule_label(),
             a.owner.trim(),
             a.expires.trim(),
             a.reason.trim(),
         )
             .cmp(&(
-                b.path.trim(),
+                normalize_suppression_glob(&b.path),
                 b.rule_label(),
                 b.owner.trim(),
                 b.expires.trim(),
@@ -864,11 +871,10 @@ fn compile_waivers(
     indexed
         .into_iter()
         .map(|waiver| {
+            let path = normalize_suppression_glob(&waiver.path);
             let (matcher, valid) = match waiver.validate() {
                 Ok(()) => (
-                    Glob::new(waiver.path.trim())
-                        .ok()
-                        .map(|glob| glob.compile_matcher()),
+                    Glob::new(&path).ok().map(|glob| glob.compile_matcher()),
                     true,
                 ),
                 Err(error) => {
@@ -917,7 +923,7 @@ fn compile_waivers(
             }
             CompiledWaiver {
                 report: WaiverReport {
-                    path: waiver.path.trim().to_string(),
+                    path,
                     rule: waiver.rule_label(),
                     owner,
                     reason,
