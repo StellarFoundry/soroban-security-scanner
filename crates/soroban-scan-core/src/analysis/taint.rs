@@ -2071,6 +2071,7 @@ mod tests {
         for index in 0..MAX_SOURCES {
             let _ = registry.register_source(descriptor(&format!("s{index}"), index + 1, 1));
         }
+        assert_eq!(registry.register_source(descriptor("early", 2, 1)), Ok(()));
         assert_eq!(
             registry.register_source(descriptor("overflow", 1, 1)),
             Err(DescriptorError::SourceLimit)

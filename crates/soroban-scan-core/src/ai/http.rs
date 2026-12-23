@@ -17,7 +17,7 @@
 //! The default build does not enable this feature and therefore performs no
 //! network access at all.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -438,12 +438,61 @@ impl NetworkPolicy {
 }
 
 /// Returns true when an IP address must never be contacted.
+fn ipv6_transition_ipv4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
+    let segments = ip.segments();
+
+    // IPv4-compatible IPv6 (deprecated) and IPv4-mapped IPv6.
+    if segments[..5] == [0, 0, 0, 0, 0] && segments[5] == 0 {
+        return Some(Ipv4Addr::new(
+            (segments[6] >> 8) as u8,
+            segments[6] as u8,
+            (segments[7] >> 8) as u8,
+            segments[7] as u8,
+        ));
+    }
+
+    // 6to4: 2002:w.x.y.z::/48.
+    if segments[0] == 0x2002 {
+        return Some(Ipv4Addr::new(
+            (segments[1] >> 8) as u8,
+            segments[1] as u8,
+            (segments[2] >> 8) as u8,
+            segments[2] as u8,
+        ));
+    }
+
+    // Teredo: 2001:0000::/32, with the embedded IPv4 address XORed with ffff.
+    if segments[0] == 0x2001 && segments[1] == 0 {
+        return Some(Ipv4Addr::new(
+            ((segments[6] >> 8) as u8) ^ 0xff,
+            (segments[6] as u8) ^ 0xff,
+            ((segments[7] >> 8) as u8) ^ 0xff,
+            (segments[7] as u8) ^ 0xff,
+        ));
+    }
+
+    // NAT64 well-known prefix: 64:ff9b::/96.
+    if segments[..5] == [0x0064, 0xff9b, 0, 0, 0] && segments[5] == 0 {
+        return Some(Ipv4Addr::new(
+            (segments[6] >> 8) as u8,
+            segments[6] as u8,
+            (segments[7] >> 8) as u8,
+            segments[7] as u8,
+        ));
+    }
+
+    None
+}
+
 fn is_forbidden_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => is_forbidden_v4(ip),
         IpAddr::V6(ip) => {
             if let Some(mapped) = ip.to_ipv4_mapped() {
                 return is_forbidden_v4(mapped);
+            }
+            if let Some(embedded) = ipv6_transition_ipv4(ip) {
+                return is_forbidden_v4(embedded);
             }
             let segments = ip.segments();
             if let Some(embedded) = embedded_ipv4(&segments) {
@@ -888,6 +937,9 @@ mod tests {
             "64:ff9b:1::1",
             "fec0::1",
             "feff::1",
+            "2002:7f00:1::",
+            "64:ff9b::7f00:1",
+            "2001:0000:0000:0000:0000:0000:7f00:0001",
         ] {
             let ip: IpAddr = ip.parse().unwrap();
             assert!(is_forbidden_ip(ip), "address should be denied: {ip}");
