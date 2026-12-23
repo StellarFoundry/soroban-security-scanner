@@ -149,8 +149,14 @@ pub fn redact(outcome: &ScanOutcome, fields: &[RedactionField]) -> ScanOutcome {
         if has(fields, RedactionField::SuppressionReason) {
             suppression.reason = suppression.reason.as_deref().map(redact_text);
         }
+        if has(fields, RedactionField::SuppressionFile) {
+            suppression.path = redact_text(&suppression.path);
+        }
     }
     for waiver in &mut redacted.waivers {
+        if has(fields, RedactionField::SuppressionFile) {
+            waiver.path = redact_text(&waiver.path);
+        }
         if has(fields, RedactionField::WaiverOwner) {
             waiver.owner = redact_text(&waiver.owner);
         }
@@ -179,6 +185,7 @@ fn redact_suppression_info(info: &mut crate::engine::SuppressionInfo, fields: &[
     }
     if has(fields, RedactionField::SuppressionFile) {
         info.file = redact_text(&info.file);
+        info.path = info.path.as_deref().map(redact_text);
     }
     if has(fields, RedactionField::WaiverOwner) {
         info.owner = info.owner.as_deref().map(redact_text);
@@ -197,6 +204,9 @@ fn redact_config_suppression_audit(outcome: &mut ScanOutcome, fields: &[Redactio
         }
     }
     for waiver in &mut outcome.config.waivers {
+        if has(fields, RedactionField::SuppressionFile) {
+            waiver.path = redact_text(&waiver.path);
+        }
         if has(fields, RedactionField::WaiverOwner) {
             waiver.owner = redact_text(&waiver.owner);
         }
@@ -369,6 +379,47 @@ mod tests {
             .root
             .to_string_lossy()
             .starts_with(REDACTED_PREFIX));
+    }
+
+    #[test]
+    fn suppression_file_redacts_all_suppression_and_waiver_paths() {
+        let mut original = outcome();
+        original.config.suppressions = vec![crate::config::SuppressionRule {
+            path: "src/secret/**".to_string(),
+            rule: "SS-001".to_string(),
+            reason: Some("secret configured reason".to_string()),
+        }];
+        original.config.waivers = vec![crate::config::WaiverRule {
+            path: "src/secret/**".to_string(),
+            rule: "SS-001".to_string(),
+            owner: "alice@example.com".to_string(),
+            reason: "secret waiver reason".to_string(),
+            expires: "2999-12-31".to_string(),
+        }];
+        let fields = validate_fields(&["suppression.file".to_string()]).unwrap();
+
+        let redacted = redact(&original, &fields);
+
+        let info_path = redacted.suppressed[0].suppression.path.as_deref().unwrap();
+        assert!(info_path.starts_with(REDACTED_PREFIX));
+        assert!(redacted.config_suppressions[0]
+            .path
+            .starts_with(REDACTED_PREFIX));
+        assert!(redacted.waivers[0].path.starts_with(REDACTED_PREFIX));
+        assert!(redacted.config.suppressions[0]
+            .path
+            .starts_with(REDACTED_PREFIX));
+        assert!(redacted.config.waivers[0].path.starts_with(REDACTED_PREFIX));
+
+        let serialized = format!(
+            "{}{}{}{}",
+            serde_json::to_string(&redacted.suppressed).unwrap(),
+            serde_json::to_string(&redacted.config_suppressions).unwrap(),
+            serde_json::to_string(&redacted.waivers).unwrap(),
+            serde_json::to_string(&redacted.config).unwrap()
+        );
+        assert!(!serialized.contains("src/secret/**"));
+        assert_eq!(original.config.waivers[0].path, "src/secret/**");
     }
 
     #[test]
