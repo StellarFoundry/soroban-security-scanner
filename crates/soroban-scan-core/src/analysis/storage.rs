@@ -137,6 +137,33 @@ struct AccessVisitor {
     accesses: Vec<MapStorageAccess>,
 }
 
+fn is_storage_chain_expr(expr: &syn::Expr) -> bool {
+    match expr {
+        syn::Expr::MethodCall(call) => {
+            let method = call.method.to_string();
+            matches!(
+                method.as_str(),
+                "storage" | "persistent" | "instance" | "temporary"
+            ) || is_storage_chain_expr(&call.receiver)
+        }
+        syn::Expr::Call(call) => is_storage_chain_expr(&call.func),
+        syn::Expr::Path(path) => {
+            let last = path.path.segments.last().map(|s| s.ident.to_string());
+            matches!(
+                last.as_deref(),
+                Some("storage" | "persistent" | "instance" | "temporary")
+            )
+        }
+        syn::Expr::Reference(expr) => is_storage_chain_expr(&expr.expr),
+        syn::Expr::Paren(expr) => is_storage_chain_expr(&expr.expr),
+        syn::Expr::Group(expr) => is_storage_chain_expr(&expr.expr),
+        syn::Expr::Try(expr) => is_storage_chain_expr(&expr.expr),
+        syn::Expr::Await(expr) => is_storage_chain_expr(&expr.base),
+        syn::Expr::Field(expr) => is_storage_chain_expr(&expr.base),
+        _ => false,
+    }
+}
+
 impl AccessVisitor {
     fn push(
         &mut self,
@@ -168,19 +195,14 @@ impl AccessVisitor {
                 }
             }
         }
-        receiver
-            .to_token_stream()
-            .to_string()
-            .to_ascii_lowercase()
-            .contains("storage")
+        is_storage_chain_expr(receiver)
     }
 }
 
 impl<'ast> Visit<'ast> for AccessVisitor {
     fn visit_local(&mut self, node: &'ast syn::Local) {
         if let Some(init) = &node.init {
-            let init_text = init.expr.to_token_stream().to_string().to_ascii_lowercase();
-            let from_storage = init_text.contains("storage");
+            let from_storage = is_storage_chain_expr(&init.expr);
             match &node.pat {
                 syn::Pat::Ident(pattern) => {
                     if from_storage {
@@ -438,5 +460,37 @@ mod tests {
         assert!(found
             .iter()
             .any(|access| access.key_type == MapKeyType::Symbol));
+    }
+
+    #[test]
+    fn identifiers_containing_storage_but_no_storage_chain_are_ignored() {
+        let found = accesses(
+            r#"
+            fn f(env: Env) {
+                let snapshot: Map<Symbol, u32> = storage_snapshot();
+                let stats = self.storage_stats.get(&K);
+                let client = StorageClient::new(&env, &id);
+                let _ = (snapshot, stats, client);
+            }
+            "#,
+        );
+        assert!(
+            found.is_empty(),
+            "non-storage identifiers containing `storage` should not produce map accesses: {found:#?}"
+        );
+    }
+
+    #[test]
+    fn real_storage_chain_still_detected() {
+        let found = accesses(
+            r#"
+            fn f(env: Env) {
+                let _ = env.storage().persistent().get::<_, Map<Address, u64>>(&K);
+            }
+            "#,
+        );
+        assert!(found
+            .iter()
+            .any(|a| a.method == "get" && a.key_type == MapKeyType::Address));
     }
 }

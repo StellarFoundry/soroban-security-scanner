@@ -177,4 +177,26 @@ mod tests {
         );
         assert!(findings.is_empty());
     }
+
+    #[test]
+    fn flags_when_only_instance_ttl_is_extended_for_persistent_read() {
+        let findings = scan_rule(
+            r#"
+            #[contractimpl]
+            impl C {
+                pub fn load(env: Env) -> u32 {
+                    let value = env.storage().persistent().get(&K).unwrap();
+                    env.storage().instance().extend_ttl(100, 1000);
+                    value
+                }
+            }
+            "#,
+            Box::new(PersistentReadWithoutTtl),
+        );
+        assert_eq!(
+            findings.len(),
+            1,
+            "instance TTL must not suppress persistent read: {findings:#?}"
+        );
+    }
 }
