@@ -60,9 +60,11 @@ pub fn analyze_manifests(manifests: &[Manifest]) -> SorobanInfo {
     for manifest in manifests {
         for dep in &manifest.dependencies {
             if is_soroban_dependency(&dep.name) {
-                info.has_sdk_dependency = true;
-                if let Some(version) = &dep.version {
-                    info.sdk_versions.push(version.clone());
+                if dep.name.replace('_', "-") == SOROBAN_SDK {
+                    info.has_sdk_dependency = true;
+                    if let Some(version) = &dep.version {
+                        info.sdk_versions.push(version.clone());
+                    }
                 }
                 info.evidence.push(format!(
                     "dependency `{}` declared in {}",
@@ -83,7 +85,7 @@ pub fn analyze_manifests(manifests: &[Manifest]) -> SorobanInfo {
 pub fn classify(info: &SorobanInfo) -> ProjectKind {
     if info.contract_macros_found {
         ProjectKind::ConfirmedSoroban
-    } else if info.has_sdk_dependency || !info.evidence.is_empty() {
+    } else if info.has_sdk_dependency {
         ProjectKind::LikelySoroban
     } else {
         ProjectKind::GenericRust
@@ -119,6 +121,31 @@ mod tests {
         assert!(info.has_sdk_dependency);
         assert_eq!(info.sdk_versions, vec!["21.0.0"]);
         assert_eq!(classify(&info), ProjectKind::LikelySoroban);
+    }
+
+    #[test]
+    fn only_soroban_sdk_populates_sdk_versions() {
+        let m = ws_manifest(
+            "[dependencies]\nsoroban-sdk = \"21.0.0\"\nsoroban-token-sdk = \"0.1.0\"\n",
+        );
+        let info = analyze_manifests(&[m]);
+        assert_eq!(info.sdk_versions, vec!["21.0.0"]);
+        assert!(info
+            .evidence
+            .iter()
+            .any(|entry| entry.contains("soroban-token-sdk")));
+        assert_eq!(classify(&info), ProjectKind::LikelySoroban);
+    }
+
+    #[test]
+    fn tooling_only_soroban_dependencies_are_not_sdk_evidence() {
+        let m = ws_manifest(
+            "[dependencies]\nsoroban-cli = \"21.0.0\"\nsoroban-token-sdk = \"0.1.0\"\n",
+        );
+        let info = analyze_manifests(&[m]);
+        assert!(info.sdk_versions.is_empty());
+        assert!(!info.has_sdk_dependency);
+        assert_eq!(classify(&info), ProjectKind::GenericRust);
     }
 
     #[test]

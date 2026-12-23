@@ -22,7 +22,8 @@
 
 - **Detection:** version-agnostic. Any `soroban-sdk` (or `soroban-*` /
   `stellar-*`) dependency is recognized, and `#[contract]` / `#[contractimpl]`
-  are used to confirm contract projects.
+  are used to confirm contract projects. Only a `soroban-sdk` dependency labels
+  a project as likely Soroban and contributes to reported SDK versions.
 - **Detector targeting:** the built-in detectors model the modern Soroban SDK
   storage and authorization APIs (`env.storage().persistent()/instance()/temporary()`,
   `Address::require_auth`, generated `*Client` constructors).
